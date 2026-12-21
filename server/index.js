@@ -194,6 +194,22 @@ async function handle(req, res) {
     return;
   }
 
+  // Pretty legal URLs: /legal/offer → public/legal/offer.html (same for the index).
+  if (pathname === '/legal' || pathname === '/legal/') {
+    const legalIndex = path.join(config.publicDir, 'legal', 'index.html');
+    if (fs.existsSync(legalIndex)) {
+      await sendFile(req, res, legalIndex, { cacheControl: 'no-cache' });
+      return;
+    }
+  }
+  if (/^\/legal\/[a-z0-9-]+\/?$/i.test(pathname)) {
+    const legalHtml = resolveInside(config.publicDir, pathname.replace(/\/$/, '') + '.html');
+    if (legalHtml && fs.existsSync(legalHtml) && fs.statSync(legalHtml).isFile()) {
+      await sendFile(req, res, legalHtml, { cacheControl: 'no-cache' });
+      return;
+    }
+  }
+
   // /app and its subpaths get the app shell; unknown URLs get the landing page.
   const index = path.join(config.publicDir, isAppPath ? 'index.html' : 'landing.html');
   await sendFile(req, res, index, { cacheControl: 'no-cache' });

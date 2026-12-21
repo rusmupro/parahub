@@ -96,6 +96,7 @@ function registration(index) {
     city: 'Москва',
     gender: index % 2 ? 'male' : 'female',
     bio: 'Тестовая анкета',
+    legal: { offer: true, pd: true, distribution: true },
   };
 }
 
@@ -502,6 +503,74 @@ async function main() {
       secondWeek.data.subscription?.daysLeft === 7,
       String(secondWeek.data.subscription?.daysLeft),
     );
+
+    // ---- Russian personal-data consent: three separate acts, versioned evidence ----
+    const noLegal = await new Client('no-legal').post('/api/auth/register', {
+      ...registration(11),
+      legal: undefined,
+    });
+    check(
+      'регистрация без согласий отклонена (400)',
+      noLegal.status === 400 && noLegal.data.error === 'legal_required',
+      JSON.stringify(noLegal.data).slice(0, 180),
+    );
+    const partialLegal = await new Client('partial-legal').post('/api/auth/register', {
+      ...registration(12),
+      legal: { ...registration(12).legal, distribution: false },
+    });
+    check(
+      'без отдельного согласия на распространение отклонено (400)',
+      partialLegal.status === 400 && partialLegal.data.error === 'legal_required',
+      JSON.stringify(partialLegal.data).slice(0, 180),
+    );
+
+    const legalFresh = new Client('legal-fresh');
+    const legalFreshReg = await legalFresh.post('/api/auth/register', registration(11));
+    check(
+      'регистрация с тремя согласиями сохраняет их факт',
+      legalFreshReg.status === 201 &&
+        legalFreshReg.data.legal?.needsAcceptance === false &&
+        legalFreshReg.data.legal?.accepted?.offer === true &&
+        legalFreshReg.data.legal?.accepted?.pd === true &&
+        legalFreshReg.data.legal?.accepted?.distribution === true,
+      JSON.stringify(legalFreshReg.data.legal).slice(0, 260),
+    );
+
+    const legalDb = new DatabaseSync(path.join(dataDir, 'parahub.db'));
+    const acceptedDocs = legalDb
+      .prepare('SELECT document FROM legal_acceptances WHERE user_id = ? AND version = ? ORDER BY document')
+      .all(legalFreshReg.data.user.id, legalFreshReg.data.legal?.version || '');
+    check(
+      'в журнале три отдельные записи согласий текущей версии',
+      acceptedDocs.map((row) => row.document).join(',') === 'distribution,offer,pd',
+      JSON.stringify(acceptedDocs),
+    );
+    legalDb.prepare('DELETE FROM legal_acceptances WHERE user_id = ?').run(legalFreshReg.data.user.id);
+    legalDb.close();
+
+    const needsAgain = await legalFresh.get('/api/auth/me');
+    check(
+      'аккаунт без согласия текущей версии требует подтверждения',
+      needsAgain.data.legal?.needsAcceptance === true,
+      JSON.stringify(needsAgain.data.legal).slice(0, 260),
+    );
+    const partialAccept = await legalFresh.post('/api/legal/accept', {
+      legal: { offer: true, pd: false, distribution: true },
+    });
+    check(
+      'согласие не принимается частично (400)',
+      partialAccept.status === 400 && partialAccept.data.error === 'legal_required',
+    );
+    const acceptLegal = await legalFresh.post('/api/legal/accept', { legal: registration(11).legal });
+    check(
+      'отдельное согласие принимается для уже созданного аккаунта',
+      acceptLegal.status === 200 &&
+        acceptLegal.data.legal?.needsAcceptance === false &&
+        acceptLegal.data.legal?.accepted?.distribution === true,
+      JSON.stringify(acceptLegal.data.legal).slice(0, 260),
+    );
+    const afterLegal = await legalFresh.get('/api/auth/me');
+    check('после согласия доступ отмечается подтверждённым', afterLegal.data.legal?.needsAcceptance === false);
   } finally {
     server.kill();
     await new Promise((resolve) => setTimeout(resolve, 300));

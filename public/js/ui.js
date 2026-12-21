@@ -101,7 +101,7 @@ export function toast(message, type = 'ok', ms = 2600) {
 let onSheetClose = null;
 let closing = false;
 
-export function openSheet(node, { onClose = null } = {}) {
+export function openSheet(node, { onClose = null, dismissible = true } = {}) {
   const root = document.getElementById('sheet-root');
   const previousFocus = document.activeElement;
   onSheetClose = onClose;
@@ -116,9 +116,9 @@ export function openSheet(node, { onClose = null } = {}) {
     if (event.type === 'click' && !event.target.closest('[data-sheet-close]')) return;
     closeSheet();
   };
-  backdrop.addEventListener('click', close);
+  if (dismissible) backdrop.addEventListener('click', close);
   const onKey = (event) => {
-    if (event.key === 'Escape') closeSheet();
+    if (event.key === 'Escape' && dismissible) closeSheet();
   };
   document.addEventListener('keydown', onKey);
 

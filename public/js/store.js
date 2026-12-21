@@ -10,6 +10,7 @@ export const store = {
   invitedBy: null,
   plans: [],
   rules: {},
+  legal: { version: '', required: [], documents: [], accepted: {}, needsAcceptance: false },
   cities: [],
   referralCode: '',
   conversations: [],
@@ -38,6 +39,7 @@ export function applyMe(payload) {
   store.referral = payload.referral || null;
   store.profile = payload.profile || null;
   store.invitedBy = payload.invitedBy || null;
+  if (payload.legal) store.legal = payload.legal;
   emit('me', payload);
 }
 
@@ -53,6 +55,7 @@ export async function bootstrap() {
   const [me, meta] = await Promise.all([api.get('/api/auth/me'), api.get('/api/meta')]);
   store.plans = me.plans || meta.plans || [];
   store.rules = me.rules || meta.rules || {};
+  store.legal = me.legal || meta.legal || store.legal;
   store.cities = meta.cities || [];
   applyMe(me);
   return { me, meta };

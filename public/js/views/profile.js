@@ -119,6 +119,12 @@ export async function renderMe(root) {
             <div class="form-error" data-role="error" hidden></div>
             <button class="btn" type="submit">Сохранить</button>
             <button class="link" type="button" data-action="rules" style="display:block;margin:12px auto 0;font-size:12px">Правила сервиса и тарифы</button>
+            <p class="form-note legal-links">
+              <a href="/legal/offer" target="_blank" rel="noopener">Публичная оферта</a>
+              · <a href="/legal/privacy" target="_blank" rel="noopener">Политика ПД</a>
+              · <a href="/legal/consent" target="_blank" rel="noopener">Согласие на обработку</a>
+              · <a href="/legal/distribution" target="_blank" rel="noopener">Согласие на распространение</a>
+            </p>
           </form>
         </div>
       </div>

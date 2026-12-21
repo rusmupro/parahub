@@ -157,6 +157,23 @@ CREATE TABLE IF NOT EXISTS identities (
 CREATE INDEX IF NOT EXISTS idx_identities_user ON identities(user_id);
 `);
 
+// Evidence of accepting the current legal documents. A new document version
+// requires a fresh, separate acceptance from the user.
+db.exec(`
+CREATE TABLE IF NOT EXISTS legal_acceptances (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  document   TEXT NOT NULL,
+  version    TEXT NOT NULL,
+  accepted_at INTEGER NOT NULL,
+  ip         TEXT NOT NULL DEFAULT '',
+  user_agent TEXT NOT NULL DEFAULT '',
+  source     TEXT NOT NULL DEFAULT '',
+  UNIQUE(user_id, document, version)
+);
+CREATE INDEX IF NOT EXISTS idx_legal_user ON legal_acceptances(user_id);
+`);
+
 /** Short, human-readable invite code, e.g. PH7K2M9Q. */
 export function makeRefCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

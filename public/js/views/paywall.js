@@ -77,6 +77,10 @@ export function openPaywall({ reason = 'messages', onSuccess = null } = {}) {
           ${icon('lock')} Оплатить <span data-role="amount"></span>
         </button>
         <p class="paywall-note">Демо-режим: платёж имитируется, деньги не списываются. Подписку можно отменить в профиле.</p>
+        <p class="paywall-note">
+          Нажимая «Оплатить», вы принимаете <a href="/legal/offer" target="_blank" rel="noopener">Пользовательское соглашение (публичную оферту)</a>.
+          Отдельные согласия на обработку данных получены при регистрации.
+        </p>
       </div>
     </section>
   `);

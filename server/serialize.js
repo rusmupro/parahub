@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { db, publicUser, hasActiveSubscription } from './db.js';
 import { referralStats, profileChecklist } from './referrals.js';
+import { legalStatus } from './legal.js';
 import { config } from '../config.js';
 
 /**
@@ -97,6 +98,7 @@ export function meView(user) {
         }
       : null,
     profile: profileChecklist(user),
+    legal: legalStatus(user.id),
   };
 }
 

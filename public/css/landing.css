@@ -1196,6 +1196,28 @@ main,
   color: var(--muted);
 }
 
+.foot__legal {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: 7px 18px;
+  padding-top: 14px;
+  border-top: 1.5px solid rgba(17, 21, 19, 0.16);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.foot__legal a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--teal);
+  text-underline-offset: 3px;
+}
+
+.foot__legal a:hover {
+  color: var(--teal-strong, #077e7a);
+}
+
 /* ---------- install hint ---------- */
 
 .install-hint {

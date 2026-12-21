@@ -8,7 +8,7 @@
 ## Что происходит при обновлении
 
 1. **Push в `main`** → workflow [CI & Deploy](../.github/workflows/ci-deploy.yml)
-   запускает `node test/api.test.js` (80 проверок). Если тесты прошли, ubuntu-раннер
+   запускает `node test/api.test.js` (88 проверок). Если тесты прошли, ubuntu-раннер
    отправляет файлы на прод через `rsync` по SSH и перезапускает `parahub`.
    `data/`, `shots/`, `parahub.env`, `tools/pw/` и бинарники не синхронизируются —
    база, видео и секреты на сервере остаются на месте.

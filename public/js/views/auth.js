@@ -1,6 +1,7 @@
 import { ApiError, api } from '../api.js';
 import { refreshMe, rerender, store } from '../store.js';
 import { avatar, closeSheet, el, esc, icon, openSheet, toast } from '../ui.js';
+import { legalCheckboxesHTML, readLegalConsents, allLegalConsentsGiven, openCurrentUserLegalGate } from './legal.js';
 
 const DEMO_ACCOUNTS = [
   {
@@ -31,6 +32,11 @@ export function openAuth({ mode = 'login', onSuccess = null, hint = '' } = {}) {
         </p>
       </div>
       <div class="sheet__body">
+        <div class="legal-signup" data-role="legal">
+          <div class="legal-signup__title">Согласия для регистрации и быстрого входа</div>
+          ${legalCheckboxesHTML()}
+          <div class="form-error" data-role="legal-error" hidden></div>
+        </div>
         <div data-role="oauth" hidden></div>
         <div class="auth-switch">
           <button type="button" data-mode="login">Вход</button>
@@ -59,6 +65,12 @@ export function openAuth({ mode = 'login', onSuccess = null, hint = '' } = {}) {
 
   const formHost = node.querySelector('[data-role="form"]');
   const modeButtons = [...node.querySelectorAll('[data-mode]')];
+  const legalErrorNode = node.querySelector('[data-role="legal-error"]');
+
+  function showLegalError(message) {
+    legalErrorNode.hidden = !message;
+    legalErrorNode.textContent = message || '';
+  }
 
   // Show only providers whose OAuth credentials are configured on the server.
   api
@@ -86,6 +98,19 @@ export function openAuth({ mode = 'login', onSuccess = null, hint = '' } = {}) {
         </div>
         <div class="oauth-sep"><span>или по e-mail</span></div>
       `;
+      host.querySelectorAll('.oauth-btn').forEach((link) => {
+        link.addEventListener('click', (event) => {
+          if (!allLegalConsentsGiven(readLegalConsents(node))) {
+            event.preventDefault();
+            showLegalError('Перед быстрым входом поставьте все три отметки — это отдельные согласия.');
+            return;
+          }
+          showLegalError('');
+          const target = new URL(link.getAttribute('href'), location.origin);
+          target.searchParams.set('accept_legal', '1');
+          link.href = target.pathname + target.search;
+        });
+      });
     })
     .catch(() => {
       /* social login is an optional enhancement; keep the e-mail form usable */
@@ -147,7 +172,7 @@ export function openAuth({ mode = 'login', onSuccess = null, hint = '' } = {}) {
         </div>
         <div class="form-error" data-role="error" hidden></div>
         <button class="btn" type="submit">Создать аккаунт</button>
-        <p class="form-note">Регистрируясь, вы подтверждаете, что вам 18+. Демо-прототип, данные хранятся локально.</p>
+        <p class="form-note">Регистрируясь, вы подтверждаете, что вам 18+. Данные хранятся в России.</p>
       </form>`;
   }
 
@@ -173,7 +198,14 @@ export function openAuth({ mode = 'login', onSuccess = null, hint = '' } = {}) {
       event.preventDefault();
       if (submit.disabled) return;
       errorNode.hidden = true;
+      legalErrorNode.hidden = true;
       const data = Object.fromEntries(new FormData(form).entries());
+      const legalConsents = readLegalConsents(node);
+
+      if (currentMode === 'register' && !allLegalConsentsGiven(legalConsents)) {
+        showLegalError('Поставьте все три отметки: принятие оферты, согласие на обработку ПД и согласие на распространение ПД.');
+        return;
+      }
 
       submit.disabled = true;
       const label = submit.textContent;
@@ -189,6 +221,7 @@ export function openAuth({ mode = 'login', onSuccess = null, hint = '' } = {}) {
             password: data.password,
             gender,
             ref: store.referralCode || undefined,
+            legal: legalConsents,
           });
           try {
             localStorage.removeItem('parahub.ref');
@@ -212,6 +245,9 @@ export function openAuth({ mode = 'login', onSuccess = null, hint = '' } = {}) {
         closeSheet();
         rerender();
         onSuccess?.();
+        if (store.legal?.needsAcceptance) {
+          setTimeout(() => openCurrentUserLegalGate({ onAccepted: () => rerender() }), 260);
+        }
       } catch (error) {
         errorNode.hidden = false;
         errorNode.textContent = error instanceof ApiError ? error.message : 'Не получилось. Попробуйте ещё раз';
@@ -231,6 +267,9 @@ export function openAuth({ mode = 'login', onSuccess = null, hint = '' } = {}) {
         toast(`Вы вошли как ${button.querySelector('b').textContent}`, 'ok');
         rerender();
         onSuccess?.();
+        if (store.legal?.needsAcceptance) {
+          setTimeout(() => openCurrentUserLegalGate({ onAccepted: () => rerender() }), 260);
+        }
       } catch (error) {
         toast(error.message || 'Демо-аккаунт недоступен — запустите seed', 'error', 3600);
         button.disabled = false;
@@ -299,7 +338,7 @@ export function openOAuthComplete({ provider = '' } = {}) {
           </div>
           <div class="form-error" data-role="error" hidden></div>
           <button class="btn" type="submit">Готово, в анкету</button>
-          <p class="form-note">Регистрируясь, вы подтверждаете, что вам 18+. Данные хранятся локально.</p>
+          <p class="form-note">Продолжая, вы подтверждаете, что вам 18+. Данные хранятся в России.</p>
         </form>
       </div>
     </section>

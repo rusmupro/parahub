@@ -1,4 +1,4 @@
-﻿import { createRequire } from 'node:module';
+import { createRequire } from 'node:module';
 import { signTelegramInitData } from '../server/telegramAuth.js';
 const requireFrom = createRequire(process.env.PLAYWRIGHT_ROOT + '/');
 const { chromium } = requireFrom('playwright-core');
@@ -31,6 +31,15 @@ await page.route('https://telegram.org/js/telegram-web-app.js', route => route.f
 const hash = '#tgWebAppData=' + encodeURIComponent(initData) + '&tgWebAppVersion=8.0&tgWebAppPlatform=ios';
 await page.goto(BASE + '/app' + hash, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('.splash', { timeout: 10000 });
+await page.waitForSelector('.sheet--legal-gate', { timeout: 20000 });
+const beforeConsent = await page.evaluate(async () => await (await fetch('/api/auth/me')).json());
+console.log('before consent: user=', beforeConsent.user, '| gate shown');
+console.log('consent checkboxes:', await page.locator('.sheet--legal-gate input[data-legal-consent]').count());
+for (const id of ['offer', 'pd', 'distribution']) {
+  await page.locator(`.sheet--legal-gate input[data-legal-consent="${id}"]`).check();
+}
+await page.locator('.sheet--legal-gate [data-action="legal-submit"]').click();
+await page.waitForSelector('.sheet--legal-gate', { state: 'detached', timeout: 10000 });
 await page.waitForSelector('.sheet--oauth-complete', { timeout: 20000 });
 await page.waitForTimeout(400);
 console.log('new telegram account opened onboarding:', await page.locator('.sheet--oauth-complete').count(), '| url:', page.url());

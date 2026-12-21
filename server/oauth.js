@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { createSession, rateLimit } from './auth.js';
 import { HttpError, parseCookies, sendJson, serializeCookie } from './http.js';
 import { findOrCreateExternalUser } from './socialUsers.js';
+import { LEGAL_VERSION, recordLegalAcceptance } from './legal.js';
 
 /**
  * Quick sign-in with Russian identity providers (authorization code flow).
@@ -249,6 +250,9 @@ export function registerOAuthRoutes(router) {
       if (!enabled) {
         throw new HttpError(404, 'oauth_not_configured', 'Этот способ входа пока не подключён');
       }
+      if (url.searchParams.get('accept_legal') !== '1') {
+        return failRedirect(req, res, providerId, 'Перед входом подтвердите согласия с документами PARAHUB.');
+      }
       cleanupStates();
 
       const provider = PROVIDERS[providerId];
@@ -261,6 +265,8 @@ export function registerOAuthRoutes(router) {
         redirectUri,
         pkce,
         refCode,
+        legalVersion: LEGAL_VERSION,
+        legalAccepted: true,
         createdAt: Date.now(),
       });
 
@@ -300,6 +306,10 @@ export function registerOAuthRoutes(router) {
       }
       oauthStates.delete(params.state);
 
+      if (!saved.legalAccepted || saved.legalVersion !== LEGAL_VERSION) {
+        return failRedirect(req, res, providerId, 'Условия использования обновились. Подтвердите согласия ещё раз.');
+      }
+
       if (!params.code) {
         return failRedirect(req, res, providerId, 'Сервис не передал код подтверждения. Попробуйте ещё раз.');
       }
@@ -320,6 +330,11 @@ export function registerOAuthRoutes(router) {
           avatarUrl: profile.avatarUrl,
           gender: profile.gender,
           refCode: saved.refCode,
+        });
+        recordLegalAcceptance(result.user.id, {
+          ip,
+          userAgent: req.headers['user-agent'],
+          source: `oauth:${providerId}`,
         });
         createSession(res, result.user.id, req.headers['user-agent']);
         const target = result.created

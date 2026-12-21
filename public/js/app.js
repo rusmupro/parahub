@@ -9,6 +9,7 @@ import { renderLikes } from './views/likes.js';
 import { maybeShowIntro } from './views/intro.js';
 import { playSplash } from './views/splash.js';
 import { openAuth, openOAuthComplete } from './views/auth.js';
+import { openLegalGate, openCurrentUserLegalGate } from './views/legal.js';
 import { registerServiceWorker } from './pwa.js';
 import { initTelegram, syncTelegramBackButton } from './telegram.js';
 
@@ -156,12 +157,17 @@ async function start() {
   // Inside a Telegram Mini App sign in with the verified Telegram launch data.
   // The regular e-mail/password session still works as a fallback.
   let telegramAuth = null;
+  let telegramNeedsLegal = false;
   if (telegram?.initData && !store.me) {
     try {
       telegramAuth = await api.post('/api/auth/telegram', { initData: telegram.initData });
       await refreshMe();
     } catch (error) {
-      console.warn('Telegram sign-in:', error.message || error);
+      if (error.code === 'legal_required' || error.status === 409) {
+        telegramNeedsLegal = true;
+      } else {
+        console.warn('Telegram sign-in:', error.message || error);
+      }
     }
   }
 
@@ -181,6 +187,44 @@ async function start() {
 
   // launch branding on every load, then the rules screen (once per session)
   await playSplash();
+
+  // Telegram gives us signed initData on launch, but the first launch must not
+  // create an account before the person confirms the three separate consents.
+  if (!store.me && telegram?.initData && telegramNeedsLegal) {
+    openLegalGate({
+      title: 'Перед входом в Telegram',
+      intro: 'Telegram передал нам ваши данные. Прочитайте документы и отметьте каждый пункт — только после этого мы создадим аккаунт PARAHUB.',
+      submitLabel: 'Продолжить в Telegram',
+      onSubmit: async (legal) => {
+        const result = await api.post('/api/auth/telegram', { initData: telegram.initData, legal });
+        telegramAuth = result;
+        await refreshMe();
+        return result;
+      },
+      onAccepted: async (result) => {
+        loadUnread();
+        await renderRoute();
+        if (result.telegramAuth?.created) {
+          try {
+            sessionStorage.setItem('parahub.intro.session.v1', '1');
+          } catch {
+            /* ignore */
+          }
+          openOAuthComplete({ provider: 'telegram' });
+        } else {
+          maybeShowIntro();
+        }
+      },
+    });
+    return;
+  }
+
+  // Existing accounts (and older Telegram/OAuth accounts) may have accepted an
+  // earlier version or neither document. No main actions until fresh consent.
+  if (store.me && store.legal?.needsAcceptance) {
+    openCurrentUserLegalGate({ onAccepted: () => maybeShowIntro() });
+    return;
+  }
 
   // Links from the landing (/app?auth=login or ?auth=register) open the auth sheet directly.
   const authMode = new URLSearchParams(location.search).get('auth');

@@ -1,5 +1,5 @@
 /* PARAHUB service worker: makes the app installable and lets the shell open offline. */
-const VERSION = 'parahub-shell-v6';
+const VERSION = 'parahub-shell-v7';
 const CACHE = `parahub-${VERSION}`;
 
 const APP_SHELL = [
@@ -21,6 +21,7 @@ const APP_SHELL = [
   '/js/views/feed.js',
   '/js/views/intro.js',
   '/js/views/likes.js',
+  '/js/views/legal.js',
   '/js/views/paywall.js',
   '/js/views/profile.js',
   '/js/views/splash.js',

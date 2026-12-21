@@ -13,10 +13,11 @@ import {
 import { meView, publicRules } from '../serialize.js';
 import { findOrCreateExternalUser } from '../socialUsers.js';
 import { verifyTelegramInitData } from '../telegramAuth.js';
+import { legalMeta, legalStatus, legalConsentGiven, recordLegalAcceptance } from '../legal.js';
 
 export function registerAuthRoutes(router) {
   router.post('/api/auth/register', async ({ req, res, ip }) => {
-    rateLimit(`register:${ip}`, { limit: 10, windowMs: 10 * 60_000 });
+    rateLimit(`register:${ip}`, { limit: 30, windowMs: 10 * 60_000 });
     const body = await readJson(req);
     const email = validators.email(body.email);
     const password = validators.password(body.password);
@@ -25,6 +26,15 @@ export function registerAuthRoutes(router) {
     const city = validators.text(body.city, { min: 2, max: 60, field: 'Город' });
     const gender = ['female', 'male', 'other'].includes(body.gender) ? body.gender : 'other';
     const bio = validators.text(body.bio, { max: 300, field: 'О себе' });
+
+    if (!legalConsentGiven(body.legal)) {
+      throw new HttpError(
+        400,
+        'legal_required',
+        'Нужно отдельно принять Пользовательское соглашение и Политику, дать согласие на обработку ПД и согласие на распространение данных в публичной анкете.',
+        { legal: legalMeta() },
+      );
+    }
 
     if (db.prepare('SELECT 1 AS x FROM users WHERE email = ?').get(email)) {
       throw conflict('Этот e-mail уже зарегистрирован');
@@ -44,6 +54,11 @@ export function registerAuthRoutes(router) {
     // referral programme: the inviter is rewarded once the invitee completes
     // their profile (video + "О себе") — see completeProfileIfReady().
     const referral = attributeReferral(body.ref, id);
+    recordLegalAcceptance(id, {
+      ip,
+      userAgent: req.headers['user-agent'],
+      source: 'register',
+    });
 
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
     createSession(res, id, req.headers['user-agent']);
@@ -90,6 +105,20 @@ export function registerAuthRoutes(router) {
     const fullName = [telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ').trim();
     const name = fullName || telegramUser.username || 'Друг';
     const refCode = /^ref_/i.test(verified.startParam || '') ? verified.startParam.slice(4) : '';
+    const consentGiven = legalConsentGiven(body.legal);
+    const existingIdentity = db
+      .prepare('SELECT user_id FROM identities WHERE provider = ? AND provider_user_id = ?')
+      .get('telegram', String(telegramUser.id));
+    if (!consentGiven) {
+      if (!existingIdentity || legalStatus(existingIdentity.user_id).needsAcceptance) {
+        throw new HttpError(
+          409,
+          'legal_required',
+          'Чтобы продолжить, примите Пользовательское соглашение и отдельно подтвердите согласия на обработку и распространение персональных данных.',
+          { legal: existingIdentity ? legalStatus(existingIdentity.user_id) : legalMeta() },
+        );
+      }
+    }
     const result = findOrCreateExternalUser({
       provider: 'telegram',
       providerUserId: String(telegramUser.id),
@@ -98,6 +127,13 @@ export function registerAuthRoutes(router) {
       gender: 'other',
       refCode,
     });
+    if (consentGiven) {
+      recordLegalAcceptance(result.user.id, {
+        ip,
+        userAgent: req.headers['user-agent'],
+        source: 'telegram',
+      });
+    }
 
     createSession(res, result.user.id, req.headers['user-agent']);
     const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(result.user.id);
@@ -108,7 +144,33 @@ export function registerAuthRoutes(router) {
   });
 
   router.get('/api/auth/me', async ({ res, user }) => {
-    sendJson(res, 200, user ? meView(user) : { user: null, subscription: null, plans: config.monetization.plans, rules: publicRules() });
+    sendJson(
+      res,
+      200,
+      user
+        ? meView(user)
+        : { user: null, subscription: null, plans: config.monetization.plans, rules: publicRules(), legal: legalMeta() },
+    );
+  });
+
+  router.post('/api/legal/accept', async ({ req, res, user, ip }) => {
+    if (!user) throw unauthorized();
+    const body = await readJson(req);
+    if (!legalConsentGiven(body.legal)) {
+      throw new HttpError(
+        400,
+        'legal_required',
+        'Нужно принять Пользовательское соглашение и отдельно подтвердить оба согласия.',
+        { legal: legalStatus(user.id) },
+      );
+    }
+    recordLegalAcceptance(user.id, {
+      ip,
+      userAgent: req.headers['user-agent'],
+      source: 'legal_gate',
+    });
+    const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+    sendJson(res, 200, meView(fresh));
   });
 
   router.get('/api/plans', async ({ res }) => {

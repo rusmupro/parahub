@@ -3,6 +3,7 @@ import { config } from '../../config.js';
 import { sendJson, readJson, notFound, badRequest, HttpError } from '../http.js';
 import { requireUser } from '../auth.js';
 import { feedItemView, videoView, subscriptionView, publicRules } from '../serialize.js';
+import { legalMeta } from '../legal.js';
 
 export function registerFeedRoutes(router) {
   router.get('/api/meta', async ({ res, user }) => {
@@ -17,6 +18,7 @@ export function registerFeedRoutes(router) {
       cities: cities.map((row) => ({ city: row.city, count: row.c })),
       plans: config.monetization.plans,
       rules: publicRules(),
+      legal: legalMeta(),
       viewer: user ? { id: user.id, city: user.city } : null,
     });
   });

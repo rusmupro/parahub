@@ -61,6 +61,12 @@ export function showIntro({ force = false } = {}) {
           </button>
         </div>
         <p class="intro__note">18+ · видео-знакомства · демо-прототип</p>
+        <p class="intro__legal">
+          <a href="/legal/offer" target="_blank" rel="noopener">Публичная оферта</a>
+          · <a href="/legal/privacy" target="_blank" rel="noopener">Политика ПД</a>
+          · <a href="/legal/consent" target="_blank" rel="noopener">Согласие на обработку ПД</a>
+          · <a href="/legal/distribution" target="_blank" rel="noopener">Согласие на распространение ПД</a>
+        </p>
       </div>
     </div>
   `);

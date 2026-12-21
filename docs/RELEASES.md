@@ -23,6 +23,7 @@ GitHub Actions использует один секрет репозитория
 | Секрет | Что это |
 | --- | --- |
 | `PARAHUB_SSH_KEY` | приватный SSH-ключ для входа на `root@5.42.110.164` |
+| `PARAHUB_ADMIN_TOKEN` | OAuth-токен владельца (scope `repo`, `workflow`, `read:org`) для синхронизации описания репозитория и release notes |
 
 В публичный репозиторий не попадают: `data/` (SQLite, медиа и пользовательские данные),
 `shots/`, `parahub.env` с токенами Telegram/Яндекса, `tools/pw/`, `ffmpeg.exe`.
@@ -63,7 +64,7 @@ Fine-grained tokens: права **Contents: Read and write**, **Workflows: Read 
 
 ## Первичная настройка
 
-- В Settings → Secrets and variables → Actions создан `PARAHUB_SSH_KEY`.
+- В Settings → Secrets and variables → Actions созданы `PARAHUB_SSH_KEY` и `PARAHUB_ADMIN_TOKEN`.
 - Ветка по умолчанию — `main`.
 - Workflow даёт GitHub токену `GITHUB_TOKEN` право `contents: write` только внутри release-job.
 - При смене версии также можно обновлять `package.json.description` — это описание

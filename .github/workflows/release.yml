@@ -28,7 +28,7 @@ jobs:
           fi
       - name: Sync repository description
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.PARAHUB_ADMIN_TOKEN }}
         run: |
           DESCRIPTION="$(node -p "require('./package.json').description")"
           gh api -X PATCH "repos/${{ github.repository }}" \

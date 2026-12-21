@@ -108,12 +108,18 @@ function expireWelcome(...userIds) {
   db.close();
 }
 
-function seedFeedFixtures() {
-  const fixture = path.join(root, 'data', 'media', 'videos', 'alisa.mp4');
-  if (!fs.existsSync(fixture)) return 0;
+function writeTestVideoFixture(file) {
+  // Self-contained fake MP4: enough bytes for the Range and Content-Type checks.
+  // CI has no demo media from data/, so the test must not depend on it.
+  const head = Buffer.from('000000186674797069736f6d0000020069736f6d69736f32', 'hex');
+  fs.writeFileSync(file, Buffer.concat([head, Buffer.alloc(4096)]));
+}
 
+function seedFeedFixtures() {
   const mediaDir = path.join(dataDir, 'media', 'videos');
   fs.mkdirSync(mediaDir, { recursive: true });
+  const fixture = path.join(mediaDir, 'test-fixture.mp4');
+  if (!fs.existsSync(fixture)) writeTestVideoFixture(fixture);
 
   const people = [
     { id: 'u_feed_anna', name: 'Анна', age: 26, city: 'Москва', gender: 'female' },
@@ -313,7 +319,7 @@ async function main() {
     check('отмена сохраняет доступ до конца периода', stillEntitled.data.capabilities?.canMessage === true);
 
     // ---- camera-only video policy + range streaming ----
-    const fixture = path.join(root, 'data', 'media', 'videos', 'alisa.mp4');
+    const fixture = path.join(dataDir, 'media', 'videos', 'test-fixture.mp4');
     if (fs.existsSync(fixture)) {
       const mp4 = fs.readFileSync(fixture);
 

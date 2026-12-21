@@ -1,0 +1,14 @@
+﻿import { createRequire } from 'node:module';
+const requireFrom = createRequire(process.env.PLAYWRIGHT_ROOT + '/');
+const { chromium } = requireFrom('playwright-core');
+const browser = await chromium.launch({ executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', headless: true, args: ['--no-sandbox'] });
+const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, deviceScaleFactor: 2, locale: 'ru-RU' });
+const page = await ctx.newPage();
+await page.goto('http://127.0.0.1:4310', { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('.splash', { timeout: 10000 });
+await page.evaluate(() => { const s = document.querySelector('.splash'); const c = s.cloneNode(true); s.remove(); document.body.appendChild(c); });
+await page.waitForTimeout(1300);
+await page.screenshot({ path: 'shots/logo-splash-new.png' });
+const info = await page.evaluate(() => [...document.querySelectorAll('.splash img')].map(i => ({ s: i.getAttribute('src'), w: i.clientWidth, h: i.clientHeight, nw: i.naturalWidth, nh: i.naturalHeight })));
+console.log(JSON.stringify(info));
+await browser.close();

@@ -1,0 +1,91 @@
+import { db, uid, now } from '../db.js';
+import { config, getPlan } from '../../config.js';
+import { sendJson, readJson, badRequest, notFound, HttpError } from '../http.js';
+import { requireUser, rateLimit } from '../auth.js';
+import { subscriptionView } from '../serialize.js';
+import { hasActiveSubscription } from '../db.js';
+import { referralStats } from '../referrals.js';
+
+export function registerBillingRoutes(router) {
+  router.post('/api/billing/checkout', async ({ req, res, user }) => {
+    const me = requireUser(user);
+    rateLimit(`checkout:${me.id}`, { limit: 10, windowMs: 60_000 });
+    const body = await readJson(req);
+    const plan = getPlan(body.planId);
+    if (!plan) throw badRequest('Неизвестный тариф', 'unknown_plan');
+
+    const existing = hasActiveSubscription(me.id);
+    const startedAt = now();
+    // Buying while active stacks the remaining time instead of resetting it.
+    const base = existing && existing.expires_at > startedAt ? existing.expires_at : startedAt;
+    const expiresAt = base + plan.days * 86_400_000;
+
+    if (existing) {
+      db.prepare("UPDATE subscriptions SET status = 'superseded' WHERE id = ?").run(existing.id);
+    }
+    const id = uid();
+    db.prepare(
+      `INSERT INTO subscriptions (id, user_id, plan_id, price, currency, provider, status, started_at, expires_at, created_at)
+       VALUES (?,?,?,?,'RUB','demo','active',?,?,?)`,
+    ).run(id, me.id, plan.id, plan.price, startedAt, expiresAt, startedAt);
+
+    sendJson(res, 201, {
+      subscription: subscriptionView(db.prepare('SELECT * FROM subscriptions WHERE id = ?').get(id)),
+      receipt: {
+        id: `ph_${id.slice(0, 12)}`,
+        planId: plan.id,
+        amount: plan.price,
+        currency: 'RUB',
+        status: 'paid',
+        provider: 'demo',
+        paidAt: startedAt,
+      },
+      capabilities: { canMessage: true, canSeeLikes: true },
+    });
+  });
+
+  router.post('/api/billing/cancel', async ({ res, user }) => {
+    const me = requireUser(user);
+    const sub = hasActiveSubscription(me.id);
+    if (!sub) throw notFound('Активной подписки нет');
+    db.prepare("UPDATE subscriptions SET status = 'canceled' WHERE id = ?").run(sub.id);
+    sendJson(res, 200, {
+      subscription: subscriptionView({ ...sub, status: 'canceled' }),
+      note: 'Доступ сохранится до конца оплаченного периода',
+    });
+  });
+
+  router.get('/api/billing/plans', async ({ res }) => {
+    sendJson(res, 200, { plans: config.monetization.plans, currency: 'RUB' });
+  });
+
+  router.get('/api/referrals', async ({ res, user }) => {
+    const me = requireUser(user);
+    sendJson(res, 200, {
+      code: me.ref_code,
+      inviteUrl: '',
+      rewardDays: 7,
+      ...referralStats(me.id),
+    });
+  });
+
+  router.get('/api/billing/receipts', async ({ res, user }) => {
+    const me = requireUser(user);
+    const rows = db
+      .prepare('SELECT * FROM subscriptions WHERE user_id = ? ORDER BY created_at DESC LIMIT 20')
+      .all(me.id);
+    sendJson(res, 200, {
+      items: rows.map((row) => ({
+        id: row.id,
+        planId: row.plan_id,
+        amount: row.price,
+        currency: row.currency,
+        status: row.status,
+        createdAt: row.created_at,
+        expiresAt: row.expires_at,
+      })),
+    });
+  });
+}
+
+export { HttpError };

@@ -1,0 +1,54 @@
+name: CI & Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parahub-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: API contract tests
+        run: node test/api.test.js
+
+  deploy:
+    needs: test
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy to production over SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.PARAHUB_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SSH_PRIVATE_KEY" || { echo 'PARAHUB_SSH_KEY secret is not configured'; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H 5.42.110.164 >> ~/.ssh/known_hosts 2>/dev/null
+          rsync -az --delete \
+            --exclude '.git' \
+            --exclude '.github' \
+            --exclude 'data' \
+            --exclude 'shots' \
+            --exclude 'parahub.env' \
+            --exclude 'node_modules' \
+            --exclude 'tools/ffmpeg.exe' \
+            --exclude 'tools/pw' \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes" \
+            ./ root@5.42.110.164:/opt/parahub/
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes root@5.42.110.164 \
+            'systemctl restart parahub && sleep 1 && systemctl is-active parahub'

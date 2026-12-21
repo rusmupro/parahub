@@ -1,0 +1,16 @@
+﻿import { createRequire } from 'node:module';
+const requireFrom = createRequire(process.env.PLAYWRIGHT_ROOT + '/');
+const { chromium } = requireFrom('playwright-core');
+const browser = await chromium.launch({ executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', headless: true, args: ['--no-sandbox', '--no-proxy-server', '--host-resolver-rules=MAP parahub.ru 5.42.110.164, MAP www.parahub.ru 5.42.110.164'] });
+const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, deviceScaleFactor: 2, locale: 'ru-RU' });
+const page = await ctx.newPage();
+const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+await page.goto('https://parahub.ru/app?auth=login', { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('.sheet--auth', { timeout: 20000 });
+await page.waitForSelector('.oauth-btn', { timeout: 8000 });
+await page.waitForTimeout(500);
+console.log('live auth buttons:', (await page.locator('.oauth-btn').allTextContents()).map(t=>t.replace(/\s+/g,' ').trim()).join(' | '));
+console.log('links:', await page.locator('.oauth-btn').evaluateAll(els=>els.map(e=>e.getAttribute('href'))));
+await page.screenshot({ path: 'shots/live-social-auth-sheet.png' });
+console.log('errors:', errs.length, errs.slice(0,3));
+await browser.close();

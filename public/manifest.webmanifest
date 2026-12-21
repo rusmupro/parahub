@@ -1,0 +1,49 @@
+{
+  "id": "/",
+  "name": "PARAHUB — живые видео-знакомства",
+  "short_name": "PARAHUB",
+  "description": "Покажи себя как есть в 10-секундном видео и найди настоящих людей для общения, знакомства и отношений.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "/app?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#f3eee3",
+  "theme_color": "#f3eee3",
+  "icons": [
+    {
+      "src": "/img/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Лента",
+      "short_name": "Лента",
+      "url": "/app#/feed",
+      "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Симпатии",
+      "short_name": "Симпатии",
+      "url": "/app#/likes",
+      "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

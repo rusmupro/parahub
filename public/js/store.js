@@ -1,0 +1,84 @@
+import { api } from './api.js';
+
+export const store = {
+  me: null,
+  subscription: null,
+  capabilities: { canLike: false, canMessage: false },
+  stats: null,
+  referral: null,
+  profile: null,
+  invitedBy: null,
+  plans: [],
+  rules: {},
+  cities: [],
+  referralCode: '',
+  conversations: [],
+  unreadTotal: 0,
+  feed: {
+    items: [],
+    nextCursor: null,
+    total: 0,
+    filters: { city: '', gender: '', ageMin: 18, ageMax: 99, sort: 'for-you' },
+  },
+};
+
+const bus = new EventTarget();
+export const on = (name, handler) => bus.addEventListener(name, (event) => handler(event.detail));
+export const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { detail }));
+
+export function isPremium() {
+  return Boolean(store.subscription && store.subscription.active);
+}
+
+export function applyMe(payload) {
+  store.me = payload.user || null;
+  store.subscription = payload.subscription || null;
+  store.capabilities = payload.capabilities || { canLike: false, canMessage: false };
+  store.stats = payload.stats || null;
+  store.referral = payload.referral || null;
+  store.profile = payload.profile || null;
+  store.invitedBy = payload.invitedBy || null;
+  emit('me', payload);
+}
+
+export async function refreshMe() {
+  const payload = await api.get('/api/auth/me');
+  if (payload.plans) store.plans = payload.plans;
+  if (payload.rules) store.rules = payload.rules;
+  applyMe(payload);
+  return payload;
+}
+
+export async function bootstrap() {
+  const [me, meta] = await Promise.all([api.get('/api/auth/me'), api.get('/api/meta')]);
+  store.plans = me.plans || meta.plans || [];
+  store.rules = me.rules || meta.rules || {};
+  store.cities = meta.cities || [];
+  applyMe(me);
+  return { me, meta };
+}
+
+export function resetStore() {  store.me = null;
+  store.subscription = null;
+  store.capabilities = { canLike: false, canMessage: false };
+  store.stats = null;
+  store.profile = null;
+  store.invitedBy = null;
+  store.conversations = [];
+  store.unreadTotal = 0;
+  store.feed.items = [];
+  store.feed.nextCursor = null;
+  emit('me', null);
+}
+
+/* The shell registers its renderer here so views can refresh the screen
+   after login / payment without importing app.js (no circular imports). */
+let rerenderFn = () => {};
+
+export function setRerender(fn) {
+  rerenderFn = fn;
+}
+
+export function rerender() {
+  rerenderFn();
+}

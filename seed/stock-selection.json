@@ -1,0 +1,18 @@
+{
+  "alisa": { "index": 577, "x": 0.5, "start": 2.0, "duration": 10 },
+  "sonya": { "index": 14, "x": 0.55, "start": 2.8, "duration": 10 },
+  "nika": { "index": 7, "x": 0.5, "start": 1.0, "duration": 10 },
+  "dasha": { "index": 91, "x": 0.5, "start": 0.5, "duration": 10 },
+  "mila": { "index": 277, "x": 0.5, "start": 1.0, "duration": 10 },
+  "ksenia": { "index": 99, "x": 0.5, "start": 1.0, "duration": 10 },
+  "lera": { "index": 73, "x": 0.62, "start": 0.8, "duration": 10 },
+  "mark": { "index": 24, "x": 0.5, "start": 0.5, "duration": 10 },
+  "timur": { "index": 20, "x": 0.5, "start": 0.4, "duration": 10 },
+  "lev": { "index": 195, "x": 0.5, "start": 1.0, "duration": 10 },
+  "artem": { "index": 48, "x": 0.5, "start": 0.6, "duration": 10 },
+  "ivan": { "index": 49, "x": 0.35, "start": 0.6, "duration": 10 },
+  "dima": { "index": 106, "x": 0.5, "start": 3.6, "duration": 10 },
+  "ruslan": { "index": 323, "x": 0.5, "start": 1.0, "duration": 10 },
+  "demo": { "index": 112, "x": 0.5, "start": 1.0, "duration": 10 },
+  "plus": { "index": 69, "x": 0.5, "start": 0.4, "duration": 10 }
+}

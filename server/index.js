@@ -1,0 +1,238 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from '../config.js';
+import { createRouter, sendJson, sendFile, HttpError, notFound } from './http.js';
+import { currentUser, assertSameOrigin } from './auth.js';
+import { registerAuthRoutes } from './routes/auth.js';
+import { registerOAuthRoutes } from './oauth.js';
+import { registerFeedRoutes } from './routes/feed.js';
+import { registerChatRoutes } from './routes/chat.js';
+import { registerBillingRoutes } from './routes/billing.js';
+import { registerProfileRoutes } from './routes/profile.js';
+import { db } from './db.js';
+import { videoView } from './serialize.js';
+
+const router = createRouter();
+registerAuthRoutes(router);
+registerOAuthRoutes(router);
+registerFeedRoutes(router);
+registerChatRoutes(router);
+registerBillingRoutes(router);
+registerProfileRoutes(router);
+
+const SAFE_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+};
+
+function resolveInside(baseDir, urlPath) {
+  const decoded = decodeURIComponent(urlPath);
+  const target = path.resolve(baseDir, '.' + path.posix.normalize(decoded));
+  const root = path.resolve(baseDir);
+  if (target !== root && !target.startsWith(root + path.sep)) return null;
+  return target;
+}
+
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (character) => HTML_ESCAPES[character]);
+}
+
+function shareOrigin(req) {
+  const proto =
+    String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() ||
+    (req.socket.encrypted ? 'https' : 'http');
+  const host =
+    String(req.headers['x-forwarded-host'] || req.headers.host || 'parahub.ru')
+      .split(',')[0]
+      .trim();
+  return `${proto}://${host}`;
+}
+
+/**
+ * Small Open Graph page for a shared profile. Messengers read the meta tags,
+ * while humans are redirected to the SPA route /app#/u/:id.
+ */
+function sharePreviewPage(req, row, video) {
+  const origin = shareOrigin(req);
+  const appPath = `/app#/u/${encodeURIComponent(row.id)}`;
+  const canonical = `${origin}/u/${encodeURIComponent(row.id)}`;
+  const headline = `${row.name}, ${row.age}`;
+  const title = `${headline} — живое видео-знакомство в PARAHUB`;
+  const details = [row.city, row.job].filter(Boolean).join(' · ');
+  const rawDescription = [details, row.bio?.trim()]
+    .filter(Boolean)
+    .join('. ')
+    .replace(/[.\s]+$/, '');
+  const description = `${rawDescription || headline}. Смотрите видео и знакомьтесь в PARAHUB.`.slice(0, 220);
+  const image = new URL(video?.poster || '/img/logo.png', origin).href;
+  const initial = [...String(row.name || '?')][0]?.toUpperCase() || '?';
+  const jsTarget = JSON.stringify(appPath).replace(/</g, '\\u003c');
+
+  return `<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f3eee3" />
+    <title>${escapeHtml(title)}</title>
+    <meta name="description" content="${escapeHtml(description)}" />
+    <link rel="canonical" href="${escapeHtml(canonical)}" />
+    <meta property="og:type" content="profile" />
+    <meta property="og:site_name" content="PARAHUB" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:title" content="${escapeHtml(title)}" />
+    <meta property="og:description" content="${escapeHtml(description)}" />
+    <meta property="og:url" content="${escapeHtml(canonical)}" />
+    <meta property="og:image" content="${escapeHtml(image)}" />
+    <meta property="og:image:alt" content="${escapeHtml(headline)} — анкета PARAHUB" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtml(title)}" />
+    <meta name="twitter:description" content="${escapeHtml(description)}" />
+    <meta name="twitter:image" content="${escapeHtml(image)}" />
+    <meta http-equiv="refresh" content="0; url=${escapeHtml(appPath)}" />
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
+        background: #f3eee3 radial-gradient(rgba(17,21,19,.1) .6px, transparent .8px) 0 0 / 5px 5px;
+        color: #111513; font-family: "Segoe UI", system-ui, sans-serif; }
+      .card { width: min(100%, 360px); padding: 16px; border: 2px solid #111513; border-radius: 20px;
+        background: #fffdf7; box-shadow: 6px 6px 0 #111513; }
+      .photo { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border: 2px solid #111513; border-radius: 14px; display: block; }
+      .mono { width: 88px; height: 88px; margin: 12px auto; display: grid; place-items: center;
+        border: 2px solid #111513; border-radius: 50%; background: #0bbdb7; font-size: 38px; font-weight: 800; }
+      .brand { margin: 14px 0 10px; font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+      h1 { margin: 0 0 5px; font-size: 26px; line-height: 1.1; letter-spacing: -.04em; }
+      p { margin: 0 0 8px; color: #5f6a64; line-height: 1.45; font-size: 14px; }
+      a { display: inline-flex; margin-top: 6px; padding: 11px 17px; border-radius: 10px; border: 2px solid #111513;
+        background: #111513; color: #fffdf7; text-decoration: none; font-weight: 700; }
+    </style>
+    <script>location.replace(${jsTarget});</script>
+  </head>
+  <body>
+    <main class="card">
+      ${video?.poster ? `<img class="photo" src="${escapeHtml(video.poster)}" alt="${escapeHtml(headline)}" />` : `<div class="mono">${escapeHtml(initial)}</div>`}
+      <div class="brand">PARAHUB · живое видео</div>
+      <h1>${escapeHtml(headline)}</h1>
+      <p>${escapeHtml(details || 'Видео-знакомство')}</p>
+      ${row.bio ? `<p>${escapeHtml(row.bio)}</p>` : ''}
+      <a href="${escapeHtml(appPath)}">Открыть анкету →</a>
+    </main>
+  </body>
+</html>`;
+}
+
+async function handle(req, res) {
+  for (const [key, value] of Object.entries(SAFE_HEADERS)) res.setHeader(key, value);
+
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const pathname = url.pathname;
+  const ip = req.socket.remoteAddress || 'local';
+
+  if (pathname.startsWith('/api/')) {
+    if (!['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'].includes(req.method)) {
+      throw new HttpError(405, 'method_not_allowed', 'Метод не поддерживается');
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') assertSameOrigin(req);
+
+    const match = router.match(req.method, pathname);
+    if (!match) {
+      const allowed = router.methodsFor(pathname);
+      if (allowed.length) {
+        res.setHeader('Allow', allowed.map((m) => m.toUpperCase()).join(', '));
+        throw new HttpError(405, 'method_not_allowed', 'Метод не поддерживается');
+      }
+      throw notFound('Такого метода API нет');
+    }
+    const user = currentUser(req);
+    await match.handler({ req, res, url, params: match.params, user, ip });
+    return;
+  }
+
+  if (pathname.startsWith('/media/')) {
+    const filePath = resolveInside(config.mediaDir, pathname.slice('/media'.length));
+    if (!filePath) throw notFound();
+    // media URLs are versioned in videoView(), so long caching is safe
+    await sendFile(req, res, filePath, { cacheControl: 'public, max-age=31536000, immutable' });
+    return;
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') throw notFound();
+
+  const shareMatch = /^\/u\/([^/]+)\/?$/.exec(pathname);
+  if (shareMatch) {
+    let id;
+    try {
+      id = decodeURIComponent(shareMatch[1]);
+    } catch {
+      throw notFound('Профиль не найден');
+    }
+    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+    if (!row) throw notFound('Профиль не найден');
+    const videoRow = db
+      .prepare('SELECT * FROM videos WHERE user_id = ? ORDER BY is_primary DESC, created_at DESC LIMIT 1')
+      .get(row.id);
+    const html = sharePreviewPage(req, row, videoView(videoRow));
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+    });
+    res.end(req.method === 'HEAD' ? undefined : html);
+    return;
+  }
+
+  // Public landing lives at /, the SPA itself lives at /app (hash routes inside).
+  const isAppPath = pathname === '/app' || pathname === '/app/' || pathname.startsWith('/app/');
+  const staticPath = resolveInside(config.publicDir, pathname === '/' ? '/landing.html' : pathname);
+  if (staticPath && fs.existsSync(staticPath) && fs.statSync(staticPath).isFile()) {
+    // no-cache keeps the SPA honest while the prototype is being edited
+    await sendFile(req, res, staticPath, { cacheControl: 'no-cache' });
+    return;
+  }
+
+  // /app and its subpaths get the app shell; unknown URLs get the landing page.
+  const index = path.join(config.publicDir, isAppPath ? 'index.html' : 'landing.html');
+  await sendFile(req, res, index, { cacheControl: 'no-cache' });
+}
+
+const server = http.createServer((req, res) => {
+  const started = Date.now();
+  handle(req, res).catch((error) => {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    if (error instanceof HttpError) {
+      sendJson(res, error.status, { error: error.code, message: error.message, ...error.extra });
+      return;
+    }
+    console.error('[parahub] unhandled error', error);
+    sendJson(res, 500, { error: 'internal_error', message: 'Внутренняя ошибка сервера' });
+  });
+  res.on('finish', () => {
+    if (process.env.PARAHUB_LOG === '0') return;
+    const ms = Date.now() - started;
+    if (ms > 400 || res.statusCode >= 400) {
+      console.log(`${req.method} ${req.url} → ${res.statusCode} (${ms}ms)`);
+    }
+  });
+});
+
+server.listen(config.port, config.host, () => {
+  const url = `http://${config.host}:${config.port}`;
+  console.log(`\n  PARAHUB · лента бесплатно, сообщения по подписке`);
+  console.log(`  → ${url}\n`);
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 1500).unref();
+  });
+}
+
+export { server, router };

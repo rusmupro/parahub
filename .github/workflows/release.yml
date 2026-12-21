@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build release notes
+        run: node tools/release-notes.mjs "$GITHUB_REF_NAME" > RELEASE_NOTES.md
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "PARAHUB $GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md
+          else
+            gh release create "$GITHUB_REF_NAME" --title "PARAHUB $GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md --verify-tag
+          fi
+      - name: Sync repository description
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DESCRIPTION="$(node -p "require('./package.json').description")"
+          gh api -X PATCH "repos/${{ github.repository }}" \
+            -f "description=$DESCRIPTION" \
+            -f "homepage=https://parahub.ru" > /dev/null

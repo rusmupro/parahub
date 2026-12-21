@@ -1,0 +1,251 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID, randomBytes } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { config } from '../config.js';
+
+fs.mkdirSync(config.dataDir, { recursive: true });
+fs.mkdirSync(path.join(config.mediaDir, 'videos'), { recursive: true });
+fs.mkdirSync(path.join(config.mediaDir, 'posters'), { recursive: true });
+
+export const db = new DatabaseSync(path.join(config.dataDir, 'parahub.db'));
+
+db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA foreign_keys = ON;');
+db.exec('PRAGMA busy_timeout = 5000;');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id            TEXT PRIMARY KEY,
+  email         TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  age           INTEGER,
+  city          TEXT,
+  gender        TEXT,
+  bio           TEXT DEFAULT '',
+  job           TEXT DEFAULT '',
+  interests     TEXT DEFAULT '[]',
+  looking_for   TEXT DEFAULT 'Общение',
+  is_demo       INTEGER DEFAULT 0,
+  created_at    INTEGER NOT NULL,
+  last_seen_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  user_agent TEXT DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS videos (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  file        TEXT NOT NULL,
+  poster      TEXT,
+  caption     TEXT DEFAULT '',
+  duration_ms INTEGER DEFAULT 0,
+  is_primary  INTEGER DEFAULT 1,
+  created_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS likes (
+  liker_id   TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  target_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (liker_id, target_id)
+);
+
+CREATE TABLE IF NOT EXISTS views (
+  id         TEXT PRIMARY KEY,
+  viewer_id  TEXT REFERENCES users(id) ON DELETE SET NULL,
+  video_id   TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  watched_ms INTEGER DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS conversations (
+  id              TEXT PRIMARY KEY,
+  user_a          TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_b          TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at      INTEGER NOT NULL,
+  last_message_at INTEGER NOT NULL,
+  UNIQUE (user_a, user_b)
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id              TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  sender_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body            TEXT NOT NULL,
+  created_at      INTEGER NOT NULL,
+  read_at         INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plan_id    TEXT NOT NULL,
+  price      INTEGER NOT NULL,
+  currency   TEXT NOT NULL DEFAULT 'RUB',
+  provider   TEXT NOT NULL DEFAULT 'demo',
+  status     TEXT NOT NULL DEFAULT 'active',
+  started_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_videos_user   ON videos(user_id);
+CREATE INDEX IF NOT EXISTS idx_likes_target  ON likes(target_id);
+CREATE INDEX IF NOT EXISTS idx_views_video   ON views(video_id);
+CREATE INDEX IF NOT EXISTS idx_views_viewer  ON views(viewer_id);
+CREATE INDEX IF NOT EXISTS idx_msg_conv      ON messages(conversation_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_conv_a        ON conversations(user_a);
+CREATE INDEX IF NOT EXISTS idx_conv_b        ON conversations(user_b);
+CREATE INDEX IF NOT EXISTS idx_subs_user     ON subscriptions(user_id, expires_at);
+`);
+
+export const now = () => Date.now();
+
+// Small forward-only migrations keep existing demo databases usable.
+const userColumns = db.prepare('PRAGMA table_info(users)').all().map((column) => column.name);
+if (!userColumns.includes('discoverable')) {
+  db.exec('ALTER TABLE users ADD COLUMN discoverable INTEGER NOT NULL DEFAULT 1');
+}
+if (!userColumns.includes('ref_code')) {
+  db.exec('ALTER TABLE users ADD COLUMN ref_code TEXT');
+}
+if (!userColumns.includes('referred_by')) {
+  db.exec('ALTER TABLE users ADD COLUMN referred_by TEXT');
+}
+if (!userColumns.includes('profile_completed_at')) {
+  db.exec('ALTER TABLE users ADD COLUMN profile_completed_at INTEGER');
+}
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS referrals (
+  id          TEXT PRIMARY KEY,
+  referrer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  invitee_id  TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  reward_days INTEGER NOT NULL DEFAULT 7,
+  created_at  INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ref ON users(ref_code);
+CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_id);
+`);
+
+const referralColumns = db.prepare('PRAGMA table_info(referrals)').all().map((column) => column.name);
+if (!referralColumns.includes('rewarded_at')) {
+  db.exec('ALTER TABLE referrals ADD COLUMN rewarded_at INTEGER');
+}
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS identities (
+  id               TEXT PRIMARY KEY,
+  user_id          TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider         TEXT NOT NULL,
+  provider_user_id TEXT NOT NULL,
+  email            TEXT,
+  name             TEXT,
+  avatar_url       TEXT,
+  created_at       INTEGER NOT NULL,
+  UNIQUE(provider, provider_user_id),
+  UNIQUE(user_id, provider)
+);
+CREATE INDEX IF NOT EXISTS idx_identities_user ON identities(user_id);
+`);
+
+/** Short, human-readable invite code, e.g. PH7K2M9Q. */
+export function makeRefCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const bytes = randomBytes(8);
+    let code = '';
+    for (let i = 0; i < 8; i += 1) code += alphabet[bytes[i] % alphabet.length];
+    if (!db.prepare('SELECT 1 AS x FROM users WHERE ref_code = ?').get(code)) return code;
+  }
+  return `PH${Date.now().toString(36).toUpperCase()}`;
+}
+
+/** Backfills invite codes for users created before the referral feature. */
+for (const row of db.prepare("SELECT id FROM users WHERE ref_code IS NULL OR ref_code = ''").all()) {
+  db.prepare('UPDATE users SET ref_code = ? WHERE id = ?').run(makeRefCode(), row.id);
+}export const uid = () => randomUUID().replaceAll('-', '');
+export const token = () => randomBytes(32).toString('base64url');
+
+export function withTx(fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      /* ignore */
+    }
+    throw error;
+  }
+}
+
+export function hasActiveSubscription(userId) {
+  if (!userId) return null;
+  const row = db
+    .prepare(
+      // a canceled subscription keeps working until the paid period ends
+      `SELECT * FROM subscriptions
+        WHERE user_id = ? AND status IN ('active', 'canceled') AND expires_at > ?
+        ORDER BY expires_at DESC LIMIT 1`,
+    )
+    .get(userId, now());
+  return row || null;
+}
+
+export function publicUser(row, viewerId) {
+  if (!row) return null;
+  const liked = viewerId
+    ? Boolean(
+        db
+          .prepare('SELECT 1 AS x FROM likes WHERE liker_id = ? AND target_id = ?')
+          .get(viewerId, row.id),
+      )
+    : false;
+  const likesYou = viewerId
+    ? Boolean(
+        db
+          .prepare('SELECT 1 AS x FROM likes WHERE liker_id = ? AND target_id = ?')
+          .get(row.id, viewerId),
+      )
+    : false;
+  return {
+    id: row.id,
+    name: row.name,
+    age: row.age,
+    city: row.city,
+    gender: row.gender,
+    bio: row.bio,
+    job: row.job,
+    interests: safeJson(row.interests, []),
+    lookingFor: row.looking_for,
+    isDemo: Boolean(row.is_demo),
+    likesCount: countLikes(row.id),
+    liked,
+    likesYou,
+  };
+}
+
+export function safeJson(value, fallback) {
+  try {
+    const parsed = JSON.parse(value);
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function countLikes(userId) {
+  return db.prepare('SELECT COUNT(*) AS c FROM likes WHERE target_id = ?').get(userId).c;
+}

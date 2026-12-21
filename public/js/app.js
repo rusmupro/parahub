@@ -1,0 +1,221 @@
+import { bootstrap, on, refreshMe, setRerender, store } from './store.js';
+import { currentPath, navigate } from './router.js';
+import { icon, toast } from './ui.js';
+import { api } from './api.js';
+import { renderFeed } from './views/feed.js';
+import { renderChats, renderChat } from './views/chats.js';
+import { renderMe, renderUser } from './views/profile.js';
+import { renderLikes } from './views/likes.js';
+import { maybeShowIntro } from './views/intro.js';
+import { playSplash } from './views/splash.js';
+import { openAuth, openOAuthComplete } from './views/auth.js';
+import { registerServiceWorker } from './pwa.js';
+import { initTelegram, syncTelegramBackButton } from './telegram.js';
+
+const view = document.getElementById('view');
+const tabbar = document.getElementById('tabbar');
+
+let cleanup = null;
+let renderToken = 0;
+let activeRoute = { tab: 'feed', fullscreen: false };
+
+const ROUTES = [
+  { pattern: /^\/feed\/?$/, tab: 'feed', title: 'Лента', render: (root) => renderFeed(root) },
+  { pattern: /^\/likes\/?$/, tab: 'likes', title: 'Симпатии', render: (root) => renderLikes(root) },
+  { pattern: /^\/chats\/?$/, tab: 'chats', title: 'Сообщения', render: (root) => renderChats(root) },
+  {
+    pattern: /^\/chats\/([\w-]+)\/?$/,
+    tab: 'chats',
+    title: 'Диалог',
+    fullscreen: true,
+    render: (root, id) => renderChat(root, id),
+  },
+  { pattern: /^\/me\/?$/, tab: 'me', title: 'Моя анкета', render: (root) => renderMe(root) },
+  { pattern: /^\/u\/([\w-]+)\/?$/, tab: 'feed', title: 'Анкета', render: (root, id) => renderUser(root, id) },
+];
+
+async function renderRoute() {
+  const path = currentPath();
+  const route = ROUTES.find((entry) => entry.pattern.test(path));
+  if (!route) {
+    navigate('/feed');
+    return;
+  }
+
+  const token = ++renderToken;
+  if (typeof cleanup === 'function') cleanup();
+  cleanup = null;
+
+  const match = route.pattern.exec(path);
+  const params = match ? match.slice(1) : [];
+  view.innerHTML = '';
+
+  try {
+    const result = await route.render(view, ...params);
+    if (token !== renderToken) {
+      if (typeof result === 'function') result();
+      return;
+    }
+    cleanup = typeof result === 'function' ? result : null;
+  } catch (error) {
+    console.error('[parahub]', error);
+    view.innerHTML = `
+      <section class="screen">
+        <div class="empty" style="margin:auto">
+          <span class="empty__icon">${icon('alert')}</span>
+          <h3>Что-то сломалось</h3>
+          <p>${error.message || 'Не удалось открыть экран'}</p>
+          <button class="btn" data-action="reload" style="max-width:200px;margin-top:10px">Обновить</button>
+        </div>
+      </section>`;
+    view.querySelector('[data-action="reload"]')?.addEventListener('click', () => location.reload());
+  }
+
+  activeRoute = { tab: route.tab, fullscreen: Boolean(route.fullscreen) };
+  renderTabbar(route.tab, route.fullscreen);
+  document.title = `${route.title} · PARAHUB`;
+  syncTelegramBackButton(Boolean(route.fullscreen) || path.startsWith('/u/'));
+}
+
+function tabButton({ id, label, iconName, badge }) {
+  return `
+    <button class="tab" type="button" data-tab="${id}" aria-label="${label}">
+      ${icon(iconName)}
+      <span>${label}</span>
+      ${badge ? `<span class="tab__badge" data-role="unread">${badge}</span>` : ''}
+    </button>`;
+}
+
+function renderTabbar(active, hidden = false) {
+  if (hidden) {
+    tabbar.style.display = 'none';
+    return;
+  }
+  tabbar.style.display = '';
+  const unread = store.unreadTotal;
+  tabbar.className = `tabbar${active === 'feed' ? ' tabbar--over' : ''}`;
+  tabbar.innerHTML = [
+    tabButton({ id: 'feed', label: 'Лента', iconName: 'play' }),
+    tabButton({ id: 'likes', label: 'Симпатии', iconName: 'heart' }),
+    tabButton({ id: 'chats', label: 'Чаты', iconName: 'message', badge: unread > 9 ? '9+' : unread || '' }),
+    tabButton({ id: 'me', label: 'Анкета', iconName: 'user' }),
+  ].join('');
+
+  tabbar.querySelectorAll('.tab').forEach((button) => {
+    button.classList.toggle('is-active', button.dataset.tab === active);
+    button.addEventListener('click', () => {
+      if (button.dataset.tab === 'feed') navigate('/feed');
+      else navigate(`/${button.dataset.tab}`);
+    });
+  });
+}
+
+function updateUnreadBadge() {
+  renderTabbar(activeRoute.tab, activeRoute.fullscreen);
+}
+
+async function loadUnread() {
+  if (!store.me) return;
+  try {
+    const data = await api.get('/api/conversations');
+    store.unreadTotal = data.items.reduce((sum, item) => sum + item.unread, 0);
+    updateUnreadBadge();
+  } catch {
+    /* silent */
+  }
+}
+
+async function start() {
+  const telegram = await initTelegram();
+  registerServiceWorker();
+
+  // referral links look like /?ref=PH7K2M9Q — remember the code until sign-up
+  const refFromUrl = new URLSearchParams(location.search).get('ref');
+  if (refFromUrl) {
+    store.referralCode = refFromUrl.trim().toUpperCase();
+    try {
+      localStorage.setItem('parahub.ref', store.referralCode);
+    } catch {
+      /* ignore */
+    }
+  } else {
+    try {
+      store.referralCode = localStorage.getItem('parahub.ref') || '';
+    } catch {
+      store.referralCode = '';
+    }
+  }
+
+  try {
+    await bootstrap();
+  } catch (error) {
+    console.error(error);
+    toast('Сервер недоступен', 'error', 4000);
+  }
+
+  // Inside a Telegram Mini App sign in with the verified Telegram launch data.
+  // The regular e-mail/password session still works as a fallback.
+  let telegramAuth = null;
+  if (telegram?.initData && !store.me) {
+    try {
+      telegramAuth = await api.post('/api/auth/telegram', { initData: telegram.initData });
+      await refreshMe();
+    } catch (error) {
+      console.warn('Telegram sign-in:', error.message || error);
+    }
+  }
+
+  setRerender(renderRoute);
+  window.addEventListener('hashchange', renderRoute);
+
+  if (!location.hash) {
+    location.hash = '#/feed';
+  } else {
+    await renderRoute();
+  }
+
+  await loadUnread();
+
+  on('unread', () => updateUnreadBadge());
+  on('me', () => loadUnread());
+
+  // launch branding on every load, then the rules screen (once per session)
+  await playSplash();
+
+  // Links from the landing (/app?auth=login or ?auth=register) open the auth sheet directly.
+  const authMode = new URLSearchParams(location.search).get('auth');
+  const provider = new URLSearchParams(location.search).get('provider') || '';
+  const oauthError = new URLSearchParams(location.search).get('oauth_error') || '';
+  if ((authMode === 'login' || authMode === 'register') && !store.me) {
+    try {
+      sessionStorage.setItem('parahub.intro.session.v1', '1');
+    } catch {
+      /* ignore */
+    }
+    openAuth({
+      mode: authMode === 'register' ? 'register' : 'login',
+      hint: oauthError ? `Не удалось войти: ${oauthError}` : '',
+    });
+    try {
+      history.replaceState(null, '', location.pathname + location.hash);
+    } catch {
+      /* ignore */
+    }
+  } else if (store.me && (authMode === 'complete' || telegramAuth?.telegramAuth?.created)) {
+    try {
+      sessionStorage.setItem('parahub.intro.session.v1', '1');
+    } catch {
+      /* ignore */
+    }
+    openOAuthComplete({ provider: authMode === 'complete' ? provider : 'telegram' });
+    try {
+      history.replaceState(null, '', location.pathname + location.hash);
+    } catch {
+      /* ignore */
+    }
+  } else {
+    maybeShowIntro();
+  }
+}
+
+start();

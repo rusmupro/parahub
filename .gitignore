@@ -1,0 +1,12 @@
+node_modules/
+data/
+shots/
+seed/generate.log
+tools/ffmpeg.exe
+tools/pw/
+.DS_Store
+*.log
+.env
+parahub.env
+*.pem
+*.key

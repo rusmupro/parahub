@@ -1,0 +1,27 @@
+{
+  "name": "parahub",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PARAHUB — живые видео-знакомства. 10 секунд настоящего видео с камеры вместо бесконечных анкет. PWA, Telegram Mini App, Яндекс ID и VK ID.",
+  "homepage": "https://parahub.ru",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rusmupro/parahub.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rusmupro/parahub/issues"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "seed": "node seed/seed.js",
+    "media": "python seed/generate_media.py",
+    "media:stock": "node seed/fetch_stock.mjs && python seed/make_stock_clips.py",
+    "shots": "node shots/capture.mjs",
+    "test": "node test/api.test.js"
+  }
+}

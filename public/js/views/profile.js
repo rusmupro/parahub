@@ -1,0 +1,594 @@
+import { api, uploadVideo } from '../api.js';
+import { isPremium, refreshMe, rerender, resetStore, store } from '../store.js';
+import { navigate } from '../router.js';
+import {
+  avatar,
+  closeSheet,
+  el,
+  esc,
+  fmtCount,
+  fmtPrice,
+  icon,
+  openSheet,
+  plural,
+  toast,
+} from '../ui.js';
+import { openAuth } from './auth.js';
+import { openPaywall } from './paywall.js';
+import { showIntro } from './intro.js';
+import { openShareSheet } from '../share.js';
+
+export async function renderMe(root) {
+  if (!store.me) {
+    root.innerHTML = `
+      <section class="screen screen--profile">
+        <header class="hdr"><h1>Моя анкета</h1></header>
+        <div class="scroll">
+          <div class="empty">
+            <span class="empty__icon">${icon('user')}</span>
+            <h3>Вы ещё не в PARAHUB</h3>
+            <p>Смотрите ленту анонимно или создайте анкету — это бесплатно.</p>
+            <button class="btn" data-action="login" style="max-width:230px;margin-top:8px">Войти</button>
+          </div>
+        </div>
+      </section>`;
+    root.querySelector('[data-action="login"]').addEventListener('click', () => openAuth({}));
+    return;
+  }
+
+  root.innerHTML = `
+    <section class="screen screen--profile">
+      <header class="hdr">
+        <h1>Моя анкета</h1>
+        <div class="hdr__spacer"></div>
+        <button class="icon-btn" type="button" data-action="logout" aria-label="Выйти">${icon('logout')}</button>
+      </header>
+      <div class="scroll"><div class="skeleton" style="height:120px;margin-bottom:12px"></div><div class="skeleton" style="height:90px;margin-bottom:12px"></div><div class="skeleton" style="height:220px"></div></div>
+    </section>`;
+
+  let me;
+  let video = null;
+  try {
+    const payload = await refreshMe();
+    me = payload.user;
+    video = (await api.get('/api/me/video')).video;
+  } catch (error) {
+    root.innerHTML = `<section class="screen screen--profile"><div class="empty"><span class="empty__icon">${icon('alert')}</span><h3>Ошибка</h3><p>${esc(error.message)}</p></div></section>`;
+    return;
+  }
+
+  const sub = store.subscription;
+  const stats = store.stats || { likesReceived: 0, likesGiven: 0, views: 0 };
+  const interests = me.interests || [];
+
+  root.innerHTML = `
+    <section class="screen screen--profile">
+      <header class="hdr">
+        <h1>Моя анкета</h1>
+        <div class="hdr__spacer"></div>
+        ${sub?.active ? `<span class="badge-plus">${icon('crown')}PARAHUB+</span>` : ''}
+        <button class="icon-btn" type="button" data-action="logout" aria-label="Выйти">${icon('logout')}</button>
+      </header>
+      <div class="scroll">
+        <div class="profile-hero">
+          ${avatar(me, { size: 96, plus: Boolean(sub?.active) })}
+          <h2>${esc(me.name)}, ${esc(me.age)}</h2>
+          <p>${esc(me.city)} · ${esc(me.job || 'Работа не указана')}</p>
+          <div class="chips">
+            ${interests.map((interest) => `<span class="chip">${esc(interest)}</span>`).join('')}
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><b>${fmtCount(stats.likesReceived)}</b><span>лайков вам</span></div>
+          <div class="stat"><b>${fmtCount(stats.views)}</b><span>просмотров</span></div>
+          <div class="stat"><b>${fmtCount(stats.likesGiven)}</b><span>ваших лайков</span></div>
+        </div>
+
+        ${inviteProgressCard(store.invitedBy, store.profile)}
+        ${subscriptionCard(sub)}
+        ${referralCard(store.referral)}
+
+        <div class="block">
+          <div class="block__head">
+            <h3>Видео-визитка</h3>
+            <span class="pill">9:16 · 10 сек · камера</span>
+          </div>
+          <div data-role="video"></div>
+          <div class="video-actions">
+            <button class="btn" type="button" data-action="record">${icon('camera')} ${video ? 'Перезаписать видео' : 'Записать видео'}</button>
+            ${video ? `<button class="icon-btn" type="button" data-action="delete-video" aria-label="Удалить видео" style="width:50px;height:50px">${icon('trash')}</button>` : ''}
+          </div>
+          <p class="form-note" style="text-align:left;margin-top:8px">
+            Запись только с камеры, без загрузки файлов — в PARAHUB попадают только реальные видео.
+            Видео видят все: лента открыта без регистрации.
+          </p>
+        </div>
+
+        <div class="block">
+          <div class="block__head"><h3>О себе</h3></div>
+          <form data-role="edit">
+            <div class="form-row">
+              <label class="field"><span>Имя</span><input class="input" name="name" value="${esc(me.name)}" required /></label>
+              <label class="field"><span>Возраст</span><input class="input" name="age" type="number" min="18" max="99" value="${esc(me.age)}" required /></label>
+            </div>
+            <label class="field"><span>Город</span><input class="input" name="city" value="${esc(me.city || '')}" required /></label>
+            <label class="field"><span>Работа</span><input class="input" name="job" value="${esc(me.job || '')}" placeholder="Кем вы работаете" /></label>
+            <label class="field"><span>О себе</span><textarea class="textarea" name="bio" maxlength="300">${esc(me.bio || '')}</textarea></label>
+            <label class="field"><span>Интересы (через запятую)</span><input class="input" name="interests" value="${esc(interests.join(', '))}" placeholder="горы, музыка, кофе" /></label>
+            <div class="form-error" data-role="error" hidden></div>
+            <button class="btn" type="submit">Сохранить</button>
+            <button class="link" type="button" data-action="rules" style="display:block;margin:12px auto 0;font-size:12px">Правила сервиса и тарифы</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  `;
+
+  const videoHost = root.querySelector('[data-role="video"]');
+
+  renderVideoPreview(videoHost, video);
+
+  root.querySelector('[data-action="logout"]').addEventListener('click', async () => {
+    await api.post('/api/auth/logout', {}).catch(() => {});
+    resetStore();
+    toast('Вы вышли из аккаунта', 'ok');
+    navigate('/feed');
+    rerender();
+  });
+
+  root.querySelectorAll('[data-action="paywall"], [data-action="extend"]').forEach((button) =>
+    button.addEventListener('click', () => openPaywall({ reason: 'messages', onSuccess: () => renderMe(root) })),
+  );
+
+  root.querySelector('[data-action="cancel-sub"]')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    if (button.dataset.confirm !== '1') {
+      button.dataset.confirm = '1';
+      button.textContent = 'Точно отменить? Нажмите ещё раз';
+      return;
+    }
+    try {
+      await api.post('/api/billing/cancel', {});
+      toast('Подписка отменена, доступ до конца периода', 'warn', 3200);
+      renderMe(root);
+    } catch (error) {
+      toast(error.message || 'Не получилось', 'error');
+    }
+  });
+
+  root.querySelector('[data-action="record"]').addEventListener('click', () => openRecorder());
+
+  root.querySelector('[data-action="copy-ref"]')?.addEventListener('click', async () => {
+    const input = root.querySelector('[data-role="ref-link"]');
+    try {
+      await navigator.clipboard.writeText(input.value);
+      toast('Ссылка скопирована — отправьте её другу', 'ok', 3200);
+    } catch {
+      input.focus();
+      input.select();
+      toast('Скопируйте ссылку вручную', 'warn');
+    }
+  });
+
+  root.querySelector('[data-action="rules"]')?.addEventListener('click', () => showIntro({ force: true }));
+
+  root.querySelector('[data-action="delete-video"]')?.addEventListener('click', async () => {
+    try {
+      await api.delete('/api/me/video');
+      toast('Видео удалено', 'warn');
+      renderMe(root);
+    } catch (error) {
+      toast(error.message || 'Не получилось', 'error');
+    }
+  });
+
+  const form = root.querySelector('[data-role="edit"]');
+  const errorNode = form.querySelector('[data-role="error"]');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    errorNode.hidden = true;
+    const data = Object.fromEntries(new FormData(form).entries());
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    submit.textContent = 'Сохраняем…';
+    try {
+      const saved = await api.patch('/api/me', {
+        name: data.name,
+        age: Number(data.age),
+        city: data.city,
+        job: data.job,
+        bio: data.bio,
+        interests: String(data.interests || '')
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean)
+          .slice(0, 8),
+      });
+      await refreshMe();
+      if (saved?.referralReward?.rewarded) {
+        toast(
+          `Профиль заполнен! ${saved.referralReward.referrer} получил(а) +${saved.referralReward.days} дней PARAHUB+`,
+          'ok',
+          4200,
+        );
+      } else {
+        toast('Анкета обновлена', 'ok');
+      }
+      renderMe(root);
+    } catch (error) {
+      errorNode.hidden = false;
+      errorNode.textContent = error.message || 'Не сохранилось';
+      submit.disabled = false;
+      submit.textContent = 'Сохранить';
+    }
+  });
+
+  function openRecorder() {
+    const sheet = el(`
+      <section class="sheet">
+        <div class="sheet__handle"></div>
+        <header class="sheet__head">
+          <h2 class="sheet__title">${icon('camera')} Запись видео</h2>
+          <p class="sheet__sub">До 10 секунд. Смотрите в камеру и расскажите о себе в одном предложении.</p>
+        </header>
+        <div class="sheet__body">
+          <div class="recorder">
+            <video autoplay muted playsinline></video>
+            <div class="recorder__timer" hidden><i></i><span data-role="timer">0:00</span></div>
+          </div>
+          <div class="recorder__controls">
+            <button class="rec-btn" type="button" data-action="toggle" aria-label="Начать запись"><i></i></button>
+          </div>
+          <p class="rec-hint" data-role="hint">Нажмите, чтобы начать. Камера и микрофон нужны только для записи.</p>
+        </div>
+      </section>`);
+
+    let stream = null;
+    let recorder = null;
+    let chunks = [];
+    let startedAt = 0;
+    let timer = 0;
+    let elapsed = 0;
+
+    const videoEl = sheet.querySelector('video');
+    const timerHost = sheet.querySelector('.recorder__timer');
+    const timerLabel = sheet.querySelector('[data-role="timer"]');
+    const toggle = sheet.querySelector('[data-action="toggle"]');
+    const hint = sheet.querySelector('[data-role="hint"]');
+
+    const stopStream = () => {
+      clearInterval(timer);
+      stream?.getTracks().forEach((track) => track.stop());
+      stream = null;
+    };
+
+    openSheet(sheet, { onClose: stopStream });
+
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 } },
+          audio: true,
+        });
+        videoEl.srcObject = stream;
+      } catch {
+        hint.textContent = 'Камера недоступна. Разрешите доступ в браузере или загрузите готовый файл.';
+        toggle.disabled = true;
+        toggle.style.opacity = '0.4';
+      }
+    })();
+
+    const stop = () => {
+      elapsed = (Date.now() - startedAt) / 1000;
+      recorder?.stop();
+      toggle.classList.remove('is-recording');
+      timerHost.hidden = true;
+      clearInterval(timer);
+      hint.textContent = 'Сохраняем видео…';
+    };
+
+    toggle.addEventListener('click', () => {
+      if (!stream) return;
+      if (recorder && recorder.state === 'recording') {
+        stop();
+        return;
+      }
+      chunks = [];
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9'
+        : 'video/webm';
+      try {
+        recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2_500_000 });
+      } catch {
+        toast('Браузер не поддерживает запись видео', 'error');
+        return;
+      }
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      recorder.onstop = async () => {
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        if (!blob.size) {
+          hint.textContent = 'Запись пустая — попробуйте снова';
+          return;
+        }
+        toggle.disabled = true;
+        try {
+          const uploaded = await uploadVideo(new File([blob], 'visit.webm', { type: 'video/webm' }), {
+            durationSec: Math.min(elapsed, 10),
+          });
+          closeSheet();
+          if (uploaded?.referralReward?.rewarded) {
+            toast(
+              `Профиль заполнен! ${uploaded.referralReward.referrer} получил(а) +${uploaded.referralReward.days} дней PARAHUB+`,
+              'ok',
+              4200,
+            );
+          } else if (uploaded?.profileCompleted) {
+            toast('Видео-визитка записана. Профиль заполнен!', 'ok');
+          } else {
+            toast('Видео-визитка записана', 'ok');
+          }
+          renderMe(root);
+        } catch (error) {
+          hint.textContent = error.message || 'Не удалось сохранить видео';
+          toggle.disabled = false;
+        }
+      };
+      recorder.start(200);
+      startedAt = Date.now();
+      toggle.classList.add('is-recording');
+      timerHost.hidden = false;
+      hint.textContent = 'Идёт запись. Нажмите ещё раз, чтобы остановить.';
+      timer = setInterval(() => {
+        const seconds = Math.floor((Date.now() - startedAt) / 1000);
+        timerLabel.textContent = `0:${String(seconds).padStart(2, '0')}`;
+        if (seconds >= 10) stop();
+      }, 250);
+    });
+  }
+}
+
+function renderVideoPreview(host, video) {
+  if (!video) {
+    host.innerHTML = `
+      <div class="video-preview">
+        <div class="video-preview__empty">
+          ${icon('camera')}
+          <span>Пока нет видео. Загрузите готовый ролик или запишите прямо здесь.</span>
+        </div>
+      </div>`;
+    return;
+  }
+  host.innerHTML = `
+    <div class="video-preview">
+      <video src="${esc(video.url)}" ${video.poster ? `poster="${esc(video.poster)}"` : ''} muted loop playsinline autoplay></video>
+    </div>`;
+}
+
+function referralCard(refData) {
+  const ref = refData || { code: '', invited: 0, daysEarned: 0 };
+  const link = ref.code ? `${location.origin}/?ref=${ref.code}` : '';
+  const rewardDays = ref.rewardDays || 7;
+  return `
+    <div class="block">
+      <div class="block__head">
+        <h3>Пригласите друга</h3>
+        <span class="pill">+${rewardDays} дней</span>
+      </div>
+      <p class="ref-card__text">
+        Друг регистрируется по вашей ссылке, добавляет видео-визитку и заполняет «О себе» —
+        вы получаете +${rewardDays} дней PARAHUB+ бесплатно. Бонус начисляется один раз за каждого
+        друга и суммируется с бесплатными и оплаченными днями.
+      </p>
+      <div class="ref-link">
+        <input class="input" readonly value="${esc(link)}" data-role="ref-link" aria-label="Ваша ссылка" />
+        <button class="btn btn--ghost" type="button" data-action="copy-ref">Копировать</button>
+      </div>
+      <div class="ref-stats">
+        <span>Приглашено: <b>${ref.invited}</b></span>
+        ${ref.pending ? `<span>Ждут заполнения профиля: <b>${ref.pending}</b></span>` : ''}
+        <span>Бонусных дней: <b>${ref.daysEarned}</b></span>
+        ${ref.code ? `<span>Код: <b>${esc(ref.code)}</b></span>` : ''}
+      </div>
+    </div>`;
+}
+
+function inviteProgressCard(invitedBy, profile) {
+  if (!invitedBy || invitedBy.rewarded) return '';
+  const checks = [
+    { ok: Boolean(profile?.video), label: 'Видео-визитка' },
+    { ok: Boolean(profile?.bio), label: 'О себе' },
+  ];
+  return `
+    <div class="block invite-progress">
+      <div class="block__head">
+        <h3>Вас пригласил(а) ${esc(invitedBy.referrerName)}</h3>
+        <span class="pill">+${invitedBy.rewardDays} дней другу</span>
+      </div>
+      <p class="ref-card__text">Заполните профиль — и ${esc(invitedBy.referrerName)} получит ещё ${invitedBy.rewardDays} дней PARAHUB+ в подарок.</p>
+      <div class="invite-checks">
+        ${checks
+          .map(
+            (item) =>
+              `<span class="invite-check${item.ok ? ' is-done' : ''}">${icon(item.ok ? 'check' : 'plus')} ${esc(item.label)}</span>`,
+          )
+          .join('')}
+      </div>
+    </div>`;
+}
+
+function subscriptionCard(sub) {
+  const monthPlan = store.plans.find((plan) => plan.id === 'month') || store.plans[0];
+  const monthPrice = fmtPrice(monthPlan?.price || 899);
+  if (sub?.active) {
+    const until = new Date(sub.expiresAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+    return `
+      <div class="sub-card">
+        <div class="sub-card__row">
+          <span class="sub-card__icon">${icon('crown')}</span>
+          <div>
+            <div class="sub-card__title">PARAHUB+ · ${esc(sub.planTitle)}</div>
+            <div class="sub-card__meta">Активен до ${esc(until)} · осталось ${sub.daysLeft} дн.</div>
+          </div>
+        </div>
+        <ul class="benefit-list">
+          <li>${icon('check')} Сообщения без ограничений</li>
+          <li>${icon('check')} Видно, кто вас лайкнул</li>
+        </ul>
+        <button class="btn" type="button" data-action="extend">${icon('plus')} Продлить · ${monthPrice}</button>
+        <button class="link" type="button" data-action="cancel-sub" style="display:block;margin:10px auto 0;font-size:12px">Отменить подписку</button>
+      </div>`;
+  }
+  return `
+    <div class="sub-card">
+      <div class="sub-card__row">
+        <span class="sub-card__icon">${icon('crown')}</span>
+        <div>
+          <div class="sub-card__title">PARAHUB+ не активен</div>
+          <div class="sub-card__meta">Лента и лайки — бесплатно навсегда</div>
+        </div>
+      </div>
+      <ul class="benefit-list">
+        <li>${icon('check')} Сообщения и ответы в чате</li>
+        <li>${icon('check')} Кто меня лайкнул</li>
+        <li>${icon('check')} Приоритет в ленте и бейдж</li>
+      </ul>
+      <button class="btn" type="button" data-action="paywall">${icon('lock')} Открыть сообщения</button>
+    </div>`;
+}
+
+export async function renderUser(root, id) {
+  root.innerHTML = `
+    <section class="screen screen--user">
+      <header class="hdr">
+        <button class="icon-btn" type="button" data-action="back" aria-label="Назад">${icon('back')}</button>
+        <h1 style="font-size:17px">Анкета</h1>
+      </header>
+      <div class="scroll"><div class="skeleton" style="height:380px"></div></div>
+    </section>`;
+
+  root.querySelector('[data-action="back"]').addEventListener('click', () => history.back());
+
+  let data;
+  try {
+    data = await api.get(`/api/profiles/${id}`);
+  } catch (error) {
+    root.querySelector('.scroll').innerHTML = `<div class="empty"><span class="empty__icon">${icon('alert')}</span><h3>Профиль не найден</h3><p>${esc(error.message)}</p></div>`;
+    return;
+  }
+
+  if (data.isSelf) {
+    navigate('/me');
+    return;
+  }
+
+  const user = data.user;
+  const video = data.video;
+  let liked = data.liked;
+  let likesCount = user.likesCount;
+
+  root.innerHTML = `
+    <section class="screen screen--user">
+      <header class="hdr">
+        <button class="icon-btn" type="button" data-action="back" aria-label="Назад">${icon('back')}</button>
+        <h1 style="font-size:17px">Анкета</h1>
+        <div class="hdr__spacer"></div>
+        <button class="icon-btn" type="button" data-action="share" aria-label="Поделиться">${icon('share')}</button>
+      </header>
+      <div class="scroll">
+        <div class="user-media">
+          ${video ? `<video src="${esc(video.url)}" ${video.poster ? `poster="${esc(video.poster)}"` : ''} muted loop playsinline autoplay></video>
+            <button class="user-media__sound" type="button" data-action="sound" aria-label="Звук">${icon('mute')}</button>` : ''}
+        </div>
+        <div class="profile-hero" style="padding-top:0">
+          ${avatar(user, { size: 72 })}
+          <h2>${esc(user.name)}, ${esc(user.age)}</h2>
+          <p>${esc(user.city)} · ${esc(user.job || 'Работа не указана')}</p>
+          <div class="chips">${(user.interests || []).map((interest) => `<span class="chip">${esc(interest)}</span>`).join('')}</div>
+        </div>
+        <div class="user-actions">
+          <button class="btn ${liked ? 'btn--ghost' : ''}" type="button" data-action="like">
+            ${icon('heart')} <span data-role="like-label">${liked ? 'Вы лайкнули' : 'Лайкнуть'}</span>
+          </button>
+          <button class="btn ${isPremium() ? '' : 'btn--locked'}" type="button" data-action="message">
+            ${icon(isPremium() ? 'message' : 'lock')} Написать
+          </button>
+        </div>
+        <p class="form-note" style="text-align:left;margin:-4px 0 14px">Лайк — бесплатно и без подписки. Сообщение — с PARAHUB+.</p>
+        ${user.bio ? `<div class="block"><p class="bio-text">${esc(user.bio)}</p></div>` : ''}
+        <div class="block">
+          <div class="kv">
+            <div class="kv__row">${icon('pin')} <b>${esc(user.city)}</b></div>
+            ${user.job ? `<div class="kv__row">${icon('briefcase')} <b>${esc(user.job)}</b></div>` : ''}
+            <div class="kv__row">${icon('heart')} <b>${fmtCount(likesCount)}</b> ${plural(likesCount, 'лайк', 'лайка', 'лайков')}</div>
+            ${video ? `<div class="kv__row">${icon('eye')} <b>${fmtCount(video.views)}</b> ${plural(video.views, 'просмотр', 'просмотра', 'просмотров')}</div>` : ''}
+            <div class="kv__row">${icon('star')} <b>${esc(user.lookingFor || 'Общение')}</b></div>
+            ${data.likesYou ? `<div class="kv__row kv__row--mutual">${icon('sparkles')} <b>Вы понравились этому человеку</b></div>` : ''}
+          </div>
+        </div>
+      </div>
+    </section>
+  `;
+
+  root.querySelector('[data-action="back"]').addEventListener('click', () => history.back());
+  root.querySelector('[data-action="share"]').addEventListener('click', () => openShareSheet(user));
+
+  const videoEl = root.querySelector('.user-media video');
+  const soundButton = root.querySelector('[data-action="sound"]');
+  if (videoEl && soundButton) {
+    let checked = false;
+    videoEl.addEventListener('timeupdate', () => {
+      if (checked || videoEl.currentTime <= 0.8) return;
+      checked = true;
+      const knownSilent =
+        'webkitAudioDecodedByteCount' in videoEl && videoEl.webkitAudioDecodedByteCount === 0;
+      if (knownSilent || videoEl.mozHasAudio === false) soundButton.hidden = true;
+    });
+  }
+  soundButton?.addEventListener('click', (event) => {
+    if (!videoEl) return;
+    videoEl.muted = !videoEl.muted;
+    event.currentTarget.innerHTML = icon(videoEl.muted ? 'mute' : 'volume');
+  });
+
+  root.querySelector('[data-action="like"]').addEventListener('click', async (event) => {
+    if (!store.me) {
+      openAuth({ hint: 'Лайки бесплатны — нужен только аккаунт.', onSuccess: () => renderUser(root, id) });
+      return;
+    }
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const result = await api.post(`/api/likes/${user.id}`);
+      liked = result.liked;
+      likesCount = result.likesCount;
+      button.classList.toggle('btn--ghost', liked);
+      button.querySelector('[data-role="like-label"]').textContent = liked ? 'Вы лайкнули' : 'Лайкнуть';
+      if (liked && result.likesYou) toast('Взаимно! Самое время написать', 'ok');
+    } catch (error) {
+      toast(error.message || 'Не получилось', 'error');
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  root.querySelector('[data-action="message"]').addEventListener('click', async () => {
+    if (!store.me) {
+      openAuth({ hint: 'Отправка сообщений — по подписке PARAHUB+.', onSuccess: () => renderUser(root, id) });
+      return;
+    }
+    if (!isPremium()) {
+      openPaywall({ reason: 'messages', onSuccess: () => renderUser(root, id) });
+      return;
+    }
+    try {
+      const { conversation } = await api.post('/api/conversations', { userId: user.id });
+      navigate(`/chats/${conversation.id}`);
+    } catch (error) {
+      if (error.isSubscription) openPaywall({ reason: 'messages', onSuccess: () => renderUser(root, id) });
+      else toast(error.message || 'Не удалось открыть чат', 'error');
+    }
+  });
+}

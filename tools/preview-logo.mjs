@@ -1,0 +1,12 @@
+﻿import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+const requireFrom = createRequire(process.env.PLAYWRIGHT_ROOT + '/');
+const { chromium } = requireFrom('playwright-core');
+const browser = await chromium.launch({ executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', headless: true, args: ['--no-sandbox'] });
+const page = await browser.newPage({ viewport: { width: 900, height: 560 }, deviceScaleFactor: 2 });
+await page.goto(pathToFileURL(path.resolve('shots/logo-preview.html')).href);
+await page.waitForTimeout(500);
+await page.screenshot({ path: 'shots/new-logo-preview.png' });
+await browser.close();
+console.log('shot ok');

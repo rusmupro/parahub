@@ -1,0 +1,27 @@
+﻿import { createRequire } from 'node:module';
+const requireFrom = createRequire(process.env.PLAYWRIGHT_ROOT + '/');
+const { chromium } = requireFrom('playwright-core');
+const BASE = 'http://127.0.0.1:4310';
+const browser = await chromium.launch({ executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', headless: true, args: ['--no-sandbox'] });
+const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, locale: 'ru-RU' });
+const page = await ctx.newPage();
+await page.goto(BASE + '/app#/feed', { waitUntil: 'domcontentloaded' });
+await page.waitForSelector('.splash', { timeout: 10000 }).catch(()=>{});
+await page.waitForSelector('.splash', { state: 'detached', timeout: 15000 });
+if (await page.locator('.intro [data-action=start]').count()) await page.locator('.intro [data-action=start]').click();
+await page.evaluate(async () => { await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'demo@parahub.app', password: 'parahub123' }) }); sessionStorage.setItem('parahub.intro.session.v1', '1'); });
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.waitForSelector('.splash', { timeout: 10000 }).catch(()=>{});
+await page.waitForSelector('.splash', { state: 'detached', timeout: 15000 });
+await page.waitForSelector('.card', { timeout: 15000 });
+await page.locator('.card [data-action="message"]').first().click({ force: true });
+await page.waitForSelector('.sheet--paywall');
+await page.waitForTimeout(400);
+const info = await page.evaluate(() => {
+  const el = document.querySelector('.paywall-hero__crown');
+  const svg = el?.querySelector('svg');
+  const cs = el ? getComputedStyle(el) : null; const ss = svg ? getComputedStyle(svg) : null;
+  return { html: el?.innerHTML?.slice(0,300), color: cs?.color, bg: cs?.backgroundColor, svgColor: ss?.color, svgFill: ss?.fill, svgStroke: ss?.stroke, svgW: ss?.width };
+});
+console.log(JSON.stringify(info, null, 1));
+await browser.close();

@@ -1,0 +1,21 @@
+﻿import { createRequire } from 'node:module';
+const requireFrom = createRequire(process.env.PLAYWRIGHT_ROOT + '/');
+const { chromium } = requireFrom('playwright-core');
+const browser = await chromium.launch({ executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', headless: true, args: ['--no-sandbox', '--no-proxy-server', '--host-resolver-rules=MAP parahub.ru 5.42.110.164, MAP www.parahub.ru 5.42.110.164'] });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: 'ru-RU' });
+const page = await ctx.newPage();
+const errs = [];
+page.on('pageerror', e => errs.push(e.message));
+page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+await page.goto('https://parahub.ru/', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1300);
+console.log('live landing:', await page.title());
+console.log('h1:', (await page.locator('h1').innerText()).replace(/\n/g, ' | '));
+await page.screenshot({ path: 'shots/live-landing-hero.png' });
+const pwa = await page.evaluate(async () => {
+  const reg = await navigator.serviceWorker.ready.catch(e => null);
+  return { sw: reg?.scope || null, cta: document.querySelector('a.btn--primary')?.getAttribute('href'), videos: document.querySelectorAll('video').length };
+});
+console.log(JSON.stringify(pwa));
+console.log('errors:', errs.length, errs.slice(0, 3));
+await browser.close();

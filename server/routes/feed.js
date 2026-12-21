@@ -1,0 +1,227 @@
+import { db, uid, now, publicUser, hasActiveSubscription } from '../db.js';
+import { config } from '../../config.js';
+import { sendJson, readJson, notFound, badRequest, HttpError } from '../http.js';
+import { requireUser } from '../auth.js';
+import { feedItemView, videoView, subscriptionView, publicRules } from '../serialize.js';
+
+export function registerFeedRoutes(router) {
+  router.get('/api/meta', async ({ res, user }) => {
+    const cities = db
+      .prepare(
+        `SELECT city, COUNT(*) AS c FROM users
+          WHERE city IS NOT NULL AND city != ''
+          GROUP BY city ORDER BY c DESC, city`,
+      )
+      .all();
+    sendJson(res, 200, {
+      cities: cities.map((row) => ({ city: row.city, count: row.c })),
+      plans: config.monetization.plans,
+      rules: publicRules(),
+      viewer: user ? { id: user.id, city: user.city } : null,
+    });
+  });
+
+  router.get('/api/feed', async ({ res, url, user }) => {
+    const limit = Math.min(
+      config.limits.maxFeedPageSize,
+      Math.max(1, Number(url.searchParams.get('limit')) || config.limits.feedPageSize),
+    );
+    const offset = Math.max(0, Number(url.searchParams.get('cursor')) || 0);
+    const city = (url.searchParams.get('city') || '').trim();
+    const gender = (url.searchParams.get('gender') || '').trim();
+    const ageMin = Number(url.searchParams.get('ageMin')) || 18;
+    const ageMax = Number(url.searchParams.get('ageMax')) || 99;
+    const sort = url.searchParams.get('sort') || 'for-you';
+
+    const where = ['u.age >= ?', 'u.age <= ?', 'u.discoverable = 1'];
+    const whereParams = [ageMin, ageMax];
+    if (city) {
+      where.push('u.city = ?');
+      whereParams.push(city);
+    }
+    if (['male', 'female', 'other'].includes(gender)) {
+      where.push('u.gender = ?');
+      whereParams.push(gender);
+    }
+    if (user) {
+      where.push('u.id != ?');
+      whereParams.push(user.id);
+    }
+
+    const orderParams = [];
+    let order;
+    if (sort === 'new') {
+      order = 'v.created_at DESC';
+    } else if (sort === 'popular') {
+      order = 'likes_count DESC, views_count DESC';
+    } else {
+      // likes weigh most, views less, freshness is a decaying bonus (up to ~120 for a new card)
+      order = `(likes_count * 3 + views_count * 0.05
+                + 120.0 / (1.0 + (? - v.created_at) / 86400000.0)
+                + CASE WHEN ? IS NOT NULL AND u.city = ? THEN 6 ELSE 0 END) DESC`;
+      orderParams.push(Date.now(), user?.city ?? null, user?.city ?? null);
+    }
+
+    const rows = db
+      .prepare(
+        `SELECT u.*, v.id AS video_id, v.file, v.poster, v.caption, v.duration_ms, v.created_at AS video_created_at,
+                (SELECT COUNT(*) FROM likes l WHERE l.target_id = u.id) AS likes_count,
+                (SELECT COUNT(*) FROM views w WHERE w.video_id = v.id) AS views_count
+           FROM users u
+           JOIN videos v ON v.user_id = u.id AND v.is_primary = 1
+          WHERE ${where.join(' AND ')}
+          ORDER BY ${order}, u.id
+          LIMIT ? OFFSET ?`,
+      )
+      .all(...whereParams, ...orderParams, limit, offset);
+
+    const items = rows.map((row) =>
+      feedItemView(
+        row,
+        {
+          id: row.video_id,
+          file: row.file,
+          poster: row.poster,
+          caption: row.caption,
+          duration_ms: row.duration_ms,
+          created_at: row.video_created_at,
+        },
+        user?.id,
+      ),
+    );
+
+    sendJson(res, 200, {
+      items,
+      nextCursor: rows.length === limit ? String(offset + limit) : null,
+      sort,
+      total: countFeed(where, whereParams),
+    });
+  });
+
+  router.get('/api/profiles/:id', async ({ res, params, user }) => {
+    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(params.id);
+    if (!row) throw notFound('Профиль не найден');
+    const video = db
+      .prepare('SELECT * FROM videos WHERE user_id = ? ORDER BY is_primary DESC, created_at DESC LIMIT 1')
+      .get(row.id);
+    const liked = user
+      ? Boolean(db.prepare('SELECT 1 AS x FROM likes WHERE liker_id = ? AND target_id = ?').get(user.id, row.id))
+      : false;
+    const likesYou = user
+      ? Boolean(db.prepare('SELECT 1 AS x FROM likes WHERE liker_id = ? AND target_id = ?').get(row.id, user.id))
+      : false;
+    sendJson(res, 200, {
+      user: publicUser(row, user?.id),
+      video: videoView(video, user?.id),
+      isSelf: user?.id === row.id,
+      liked,
+      likesYou,
+      capabilities: {
+        canLike: Boolean(user),
+        canMessage: Boolean(user) && Boolean(hasActiveSubscription(user.id)),
+      },
+    });
+  });
+
+  router.post('/api/likes/:id', async ({ res, params, user }) => {
+    const me = requireUser(user);
+    if (me.id === params.id) throw badRequest('Нельзя лайкнуть себя');
+    const target = db.prepare('SELECT id FROM users WHERE id = ?').get(params.id);
+    if (!target) throw notFound('Профиль не найден');
+
+    const existing = db
+      .prepare('SELECT 1 AS x FROM likes WHERE liker_id = ? AND target_id = ?')
+      .get(me.id, params.id);
+    if (existing) {
+      db.prepare('DELETE FROM likes WHERE liker_id = ? AND target_id = ?').run(me.id, params.id);
+    } else {
+      db.prepare('INSERT INTO likes (liker_id, target_id, created_at) VALUES (?,?,?)').run(
+        me.id,
+        params.id,
+        now(),
+      );
+    }
+    sendJson(res, 200, {
+      liked: !existing,
+      likesCount: db.prepare('SELECT COUNT(*) AS c FROM likes WHERE target_id = ?').get(params.id).c,
+      likesYou: Boolean(
+        db.prepare('SELECT 1 AS x FROM likes WHERE liker_id = ? AND target_id = ?').get(params.id, me.id),
+      ),
+      free: config.monetization.likesAreFree,
+    });
+  });
+
+  router.get('/api/likes/me', async ({ res, user }) => {
+    const me = requireUser(user);
+    if (config.monetization.whoLikedMeIsPremium && !hasActiveSubscription(me.id)) {
+      // the paywall still shows *how many* people liked you — only not who
+      const count = db.prepare('SELECT COUNT(*) AS c FROM likes WHERE target_id = ?').get(me.id).c;
+      throw new HttpError(402, 'subscription_required', 'Список симпатий доступен по подписке PARAHUB+', {
+        plans: config.monetization.plans,
+        count,
+      });
+    }
+    const rows = db
+      .prepare(
+        `SELECT u.*, l.created_at AS liked_at
+           FROM likes l JOIN users u ON u.id = l.liker_id
+          WHERE l.target_id = ? ORDER BY l.created_at DESC`,
+      )
+      .all(me.id);
+    sendJson(res, 200, {
+      items: rows.map((row) => ({
+        ...publicUser(row, me.id),
+        likedAt: row.liked_at,
+        likedBack: Boolean(row.liked),
+      })),
+    });
+  });
+
+  router.post('/api/videos/:id/view', async ({ req, res, params, user }) => {
+    const video = db.prepare('SELECT * FROM videos WHERE id = ?').get(params.id);
+    if (!video) throw notFound('Видео не найдено');
+    const body = await readJson(req).catch(() => ({}));
+    const watchedMs = Math.max(0, Math.min(600_000, Number(body.watchedMs) || 0));
+    if (user) {
+      const recent = db
+        .prepare('SELECT 1 AS x FROM views WHERE viewer_id = ? AND video_id = ? AND created_at > ?')
+        .get(user.id, video.id, now() - 30 * 60_000);
+      if (!recent) {
+        db.prepare('INSERT INTO views (id, viewer_id, video_id, watched_ms, created_at) VALUES (?,?,?,?,?)').run(
+          uid(),
+          user.id,
+          video.id,
+          watchedMs,
+          now(),
+        );
+      }
+    } else {
+      db.prepare('INSERT INTO views (id, viewer_id, video_id, watched_ms, created_at) VALUES (?,?,?,?,?)').run(
+        uid(),
+        null,
+        video.id,
+        watchedMs,
+        now(),
+      );
+    }
+    sendJson(res, 200, {
+      views: db.prepare('SELECT COUNT(*) AS c FROM views WHERE video_id = ?').get(video.id).c,
+    });
+  });
+
+  router.get('/api/subscription', async ({ res, user }) => {
+    const me = requireUser(user);
+    sendJson(res, 200, { subscription: subscriptionView(hasActiveSubscription(me.id)) });
+  });
+}
+
+function countFeed(where, params) {
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) AS c FROM users u
+         JOIN videos v ON v.user_id = u.id AND v.is_primary = 1
+        WHERE ${where.join(' AND ')}`,
+    )
+    .get(...params);
+  return row.c;
+}

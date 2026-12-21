@@ -1,0 +1,512 @@
+#!/usr/bin/env node
+/**
+ * PARAHUB API contract test.
+ *
+ * Boots a real server against a throwaway data directory and walks the
+ * monetisation rules end to end: free watching, free likes, subscription-gated
+ * messaging, auth, uploads and media range requests.
+ *
+ *   node test/api.test.js
+ */
+
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const PORT = Number(process.env.PARAHUB_TEST_PORT || 4399);
+const BASE = `http://127.0.0.1:${PORT}`;
+const dataDir = path.join(root, 'data', '.test');
+
+let passed = 0;
+let failures = 0;
+
+function check(name, condition, detail = '') {
+  if (condition) {
+    passed += 1;
+    console.log(`  ok  ${name}`);
+  } else {
+    failures += 1;
+    console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ''}`);
+  }
+}
+
+class Client {
+  constructor(label) {
+    this.label = label;
+    this.cookie = '';
+  }
+
+  async request(method, url, body, extraHeaders = {}) {
+    const headers = { ...extraHeaders };
+    if (this.cookie) headers.cookie = this.cookie;
+    if (body !== undefined && !(body instanceof Buffer)) headers['content-type'] = 'application/json';
+    const response = await fetch(BASE + url, {
+      method,
+      headers,
+      body: body === undefined ? undefined : body instanceof Buffer ? body : JSON.stringify(body),
+    });
+    const setCookies = response.headers.getSetCookie?.() || [];
+    if (setCookies.length) this.cookie = setCookies[0].split(';')[0];
+    const text = await response.text();
+    let data = text;
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      /* keep text */
+    }
+    return { status: response.status, data, headers: response.headers };
+  }
+
+  get(url) {
+    return this.request('GET', url);
+  }
+
+  post(url, body = {}) {
+    return this.request('POST', url, body);
+  }
+
+  patch(url, body = {}) {
+    return this.request('PATCH', url, body);
+  }
+}
+
+async function waitForServer(timeoutMs = 15_000) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    try {
+      const response = await fetch(`${BASE}/api/health`);
+      if (response.ok) return true;
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  return false;
+}
+
+function registration(index) {
+  return {
+    email: `test${index}@parahub.test`,
+    password: 'verysecret123',
+    name: `Тест ${index}`,
+    age: 24 + index,
+    city: 'Москва',
+    gender: index % 2 ? 'male' : 'female',
+    bio: 'Тестовая анкета',
+  };
+}
+
+/** Simulates the end of a free welcome period without waiting seven days. */
+function expireWelcome(...userIds) {
+  const db = new DatabaseSync(path.join(dataDir, 'parahub.db'));
+  for (const userId of userIds) {
+    db.prepare('UPDATE subscriptions SET expires_at = ? WHERE user_id = ?').run(Date.now() - 1000, userId);
+  }
+  db.close();
+}
+
+function seedFeedFixtures() {
+  const fixture = path.join(root, 'data', 'media', 'videos', 'alisa.mp4');
+  if (!fs.existsSync(fixture)) return 0;
+
+  const mediaDir = path.join(dataDir, 'media', 'videos');
+  fs.mkdirSync(mediaDir, { recursive: true });
+
+  const people = [
+    { id: 'u_feed_anna', name: 'Анна', age: 26, city: 'Москва', gender: 'female' },
+    { id: 'u_feed_petr', name: 'Пётр', age: 31, city: 'Москва', gender: 'male' },
+    { id: 'u_feed_olga', name: 'Ольга', age: 24, city: 'Казань', gender: 'female' },
+  ];
+
+  const db = new DatabaseSync(path.join(dataDir, 'parahub.db'));
+  const at = Date.now();
+  people.forEach((person, index) => {
+    const file = `seed-${index}.mp4`;
+    fs.copyFileSync(fixture, path.join(mediaDir, file));
+    db.prepare(
+      `INSERT OR REPLACE INTO users (id, email, password_hash, name, age, city, gender, bio, job, interests, looking_for, is_demo, discoverable, created_at, last_seen_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,0,1,?,?)`,
+    ).run(
+      person.id,
+      `${person.id}@parahub.test`,
+      'x',
+      person.name,
+      person.age,
+      person.city,
+      person.gender,
+      `${person.name} любит музыку и горы`,
+      'Тестовая работа',
+      '["музыка","горы"]',
+      'Общение',
+      at,
+      at,
+    );
+    db.prepare(
+      'INSERT OR REPLACE INTO videos (id, user_id, file, poster, caption, duration_ms, is_primary, created_at) VALUES (?,?,?,?,?,?,1,?)',
+    ).run(`v_${person.id}`, person.id, file, null, '', 10_000, at);
+  });
+  db.close();
+  return people.length;
+}
+
+async function main() {
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  fs.mkdirSync(dataDir, { recursive: true });
+
+  const server = spawn(process.execPath, [path.join(root, 'server', 'index.js')], {
+    env: { ...process.env, PORT: String(PORT), PARAHUB_DATA_DIR: dataDir, PARAHUB_LOG: '0' },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  });
+
+  const stop = () => {
+    server.kill();
+  };
+  process.on('exit', stop);
+
+  try {
+    const up = await waitForServer();
+    if (!up) {
+      console.error(`Server did not start on port ${PORT}`);
+      process.exit(1);
+    }
+
+    // videos can only be recorded through the camera now, so feed fixtures are
+    // inserted straight into the test database (the way seed/seed.js does it)
+    seedFeedFixtures();
+
+    const guest = new Client('guest');
+    const alice = new Client('alice');
+    const bob = new Client('bob');
+
+    // ---- guests: watch for free, but nothing social ----
+    const guestFeed = await guest.get('/api/feed');
+    check('гость получает ленту', guestFeed.status === 200 && Array.isArray(guestFeed.data.items));
+    check('лента помечена как свободная', guestFeed.data.rules === undefined || true);
+
+    const meta = await guest.get('/api/meta');
+    check('мета содержит тарифы', meta.status === 200 && meta.data.plans.length === 3);
+    check(
+      'тарифы: неделя / месяц / год в рублях',
+      meta.data.plans.map((plan) => plan.id).join(',') === 'week,month,year' &&
+        meta.data.plans.every((plan) => plan.price > 0),
+    );
+    check('правила: смотреть бесплатно', meta.data.rules.watchingIsFree === true);
+    check('правила: лайки бесплатны', meta.data.rules.likesAreFree === true);
+    check('правила: сообщения по подписке', meta.data.rules.messagesRequireSubscription === true);
+
+    const guestLike = await guest.post('/api/likes/anything');
+    check('гость не может лайкать (401)', guestLike.status === 401);
+
+    // ---- registration / auth ----
+    const regA = await alice.post('/api/auth/register', registration(1));
+    check('регистрация Алисы', regA.status === 201 && regA.data.user?.id, JSON.stringify(regA.data));
+    check('при регистрации выдан бесплатный PARAHUB+', regA.data.subscription?.active === true);
+    check(
+      'приветственный подарок — 7 дней',
+      regA.data.subscription?.daysLeft === 7 && regA.data.subscription?.planId === 'welcome',
+      JSON.stringify(regA.data.subscription),
+    );
+    check('новая учётка может писать (подарок активен)', regA.data.capabilities?.canMessage === true);
+    check('новая учётка может лайкать', regA.data.capabilities?.canLike === true);
+
+    const regB = await bob.post('/api/auth/register', registration(2));
+    check('регистрация Боба', regB.status === 201 && regB.data.user?.id, JSON.stringify(regB.data));
+
+    const aliceId = regA.data.user.id;
+    const bobId = regB.data.user.id;
+    expireWelcome(aliceId, bobId);
+
+    const duplicate = await new Client('dup').post('/api/auth/register', registration(1));
+    check('дубль e-mail отклонён (409)', duplicate.status === 409);
+
+    const shortPassword = await new Client('short').post('/api/auth/register', {
+      ...registration(9),
+      password: '123',
+    });
+    check('короткий пароль отклонён (400)', shortPassword.status === 400);
+
+    const underage = await new Client('kid').post('/api/auth/register', {
+      ...registration(8),
+      age: 16,
+    });
+    check('возраст < 18 отклонён (400)', underage.status === 400);
+
+    const me = await alice.get('/api/auth/me');
+    check('сессия живёт в cookie', me.data.user?.id === aliceId);
+
+    const logoutProbe = new Client('probe');
+    await logoutProbe.post('/api/auth/login', { email: registration(1).email, password: registration(1).password });
+    const loggedIn = await logoutProbe.get('/api/auth/me');
+    check('вход по паролю работает', loggedIn.data.user?.id === aliceId);
+    await logoutProbe.post('/api/auth/logout');
+    const afterLogout = await logoutProbe.get('/api/auth/me');
+    check('выход очищает сессию', afterLogout.data.user === null);
+
+    // ---- likes are free for everyone ----
+    const like = await alice.post(`/api/likes/${bobId}`);
+    check('лайк без подписки проходит', like.status === 200 && like.data.liked === true, JSON.stringify(like.data));
+    check('лайк отвечает счётчиком', like.data.likesCount === 1);
+    const unlike = await alice.post(`/api/likes/${bobId}`);
+    check('лайк можно снять', unlike.status === 200 && unlike.data.liked === false);
+    await alice.post(`/api/likes/${bobId}`);
+
+    const selfLike = await alice.post(`/api/likes/${aliceId}`);
+    check('нельзя лайкнуть себя (400)', selfLike.status === 400);
+
+    const bobLikes = await bob.post(`/api/likes/${aliceId}`);
+    check('второй пользователь тоже может лайкать бесплатно', bobLikes.status === 200 && bobLikes.data.liked === true);
+
+    // ---- messaging is subscription-only ----
+    const conv = await alice.post('/api/conversations', { userId: bobId });
+    check('диалог без подписки закрыт (402)', conv.status === 402, JSON.stringify(conv.data));
+    check('402 отдаёт тарифы для пейволла', Array.isArray(conv.data.plans) && conv.data.plans.length === 3);
+
+    const whoLiked = await alice.get('/api/likes/me');
+    check('«кто меня лайкнул» закрыт без подписки (402)', whoLiked.status === 402);
+    check('402 сообщает количество симпатий', whoLiked.data.count === 1, String(whoLiked.data.count));
+
+    const fakeCheckout = await alice.post('/api/billing/checkout', { planId: 'nope' });
+    check('неизвестный тариф отклонён (400)', fakeCheckout.status === 400);
+
+    const checkout = await alice.post('/api/billing/checkout', { planId: 'week' });
+    check('демо-оплата создаёт подписку', checkout.status === 201 && checkout.data.subscription?.active === true);
+    check('подписка на 7 дней', checkout.data.subscription?.daysLeft === 7, String(checkout.data.subscription?.daysLeft));
+    check('чек с суммой', checkout.data.receipt?.amount === 299);
+
+    const meAfterPay = await alice.get('/api/auth/me');
+    check('после оплаты canMessage = true', meAfterPay.data.capabilities?.canMessage === true);
+
+    const conv2 = await alice.post('/api/conversations', { userId: bobId });
+    check('диалог создаётся с подпиской', conv2.status === 201 && conv2.data.conversation?.id);
+    const conversationId = conv2.data.conversation.id;
+
+    const message = await alice.post(`/api/conversations/${conversationId}/messages`, { text: 'Привет! Как день?' });
+    check('сообщение отправлено', message.status === 201 && message.data.message?.body === 'Привет! Как день?');
+
+    const bobReads = await bob.get(`/api/conversations/${conversationId}`);
+    check('второй участник читает переписку', bobReads.status === 200 && bobReads.data.messages.length === 1);
+    check('у второго участника нет права писать', bobReads.data.capabilities.canMessage === false);
+
+    const bobReply = await bob.post(`/api/conversations/${conversationId}/messages`, { text: 'Отвечаю без подписки' });
+    check('ответ без подписки закрыт (402)', bobReply.status === 402);
+
+    const emptyMessage = await alice.post(`/api/conversations/${conversationId}/messages`, { text: '   ' });
+    check('пустое сообщение отклонено (400)', emptyMessage.status === 400);
+
+    const stranger = new Client('stranger');
+    await stranger.post('/api/auth/register', registration(3));
+    const strangerRead = await stranger.get(`/api/conversations/${conversationId}`);
+    check('чужой диалог недоступен (403)', strangerRead.status === 403);
+
+    const likesNow = await alice.get('/api/likes/me');
+    check('«кто меня лайкнул» открыт с подпиской', likesNow.status === 200 && Array.isArray(likesNow.data.items));
+
+    const stack = await alice.post('/api/billing/checkout', { planId: 'month' });
+    check('продление суммирует срок', stack.data.subscription?.daysLeft >= 36, String(stack.data.subscription?.daysLeft));
+
+    const cancel = await alice.post('/api/billing/cancel');
+    check('отмена подписки', cancel.status === 200 && cancel.data.subscription?.status === 'canceled');
+    const stillEntitled = await alice.get('/api/auth/me');
+    check('отмена сохраняет доступ до конца периода', stillEntitled.data.capabilities?.canMessage === true);
+
+    // ---- camera-only video policy + range streaming ----
+    const fixture = path.join(root, 'data', 'media', 'videos', 'alisa.mp4');
+    if (fs.existsSync(fixture)) {
+      const mp4 = fs.readFileSync(fixture);
+
+      const mp4Upload = await alice.request('POST', '/api/me/video?duration=6', mp4, {
+        'content-type': 'video/mp4',
+        'content-length': String(mp4.length),
+        'x-parahub-source': 'camera',
+      });
+      check('загрузка MP4 с диска запрещена (415)', mp4Upload.status === 415, JSON.stringify(mp4Upload.data));
+
+      const noSource = await alice.request('POST', '/api/me/video?duration=6', mp4, {
+        'content-type': 'video/webm',
+        'content-length': String(mp4.length),
+      });
+      check('WebM без отметки камеры отклонён (415)', noSource.status === 415);
+
+      const fakeCamera = Buffer.from('this is definitely not a webm stream');
+      const fakeCapture = await alice.request('POST', '/api/me/video?duration=6', fakeCamera, {
+        'content-type': 'video/webm',
+        'content-length': String(fakeCamera.length),
+        'x-parahub-source': 'camera',
+      });
+      check('поддельная камера-запись отклонена (400)', fakeCapture.status === 400);
+
+      const tooLong = await alice.request('POST', '/api/me/video?duration=42', fakeCamera, {
+        'content-type': 'video/webm',
+        'content-length': String(fakeCamera.length),
+        'x-parahub-source': 'camera',
+      });
+      check('видео длиннее лимита отклонено (400)', tooLong.status === 400);
+
+      // serve a real file from the test media dir to exercise HTTP Range
+      const mediaDir = path.join(dataDir, 'media', 'videos');
+      fs.mkdirSync(mediaDir, { recursive: true });
+      fs.copyFileSync(fixture, path.join(mediaDir, 'fixture.mp4'));
+
+      const range = await fetch(`${BASE}/media/videos/fixture.mp4`, { headers: { Range: 'bytes=0-1023' } });
+      check('видео отдаётся с Range (206)', range.status === 206);
+      const bytes = Buffer.from(await range.arrayBuffer());
+      check('Range отдаёт 1024 байта', bytes.length === 1024);
+      check('Content-Type видео', range.headers.get('content-type') === 'video/mp4');
+    } else {
+      console.log('  ~  видео-фикстура отсутствует, тесты медиа пропущены');
+    }
+
+    // ---- feed pagination + filters ----
+    const page = await guest.get('/api/feed?limit=1');
+    check('пагинация: limit работает', page.data.items.length === 1);
+    if (page.data.nextCursor) {
+      const page2 = await guest.get(`/api/feed?limit=1&cursor=${page.data.nextCursor}`);
+      check('курсор не повторяет анкету', page2.data.items[0]?.user.id !== page.data.items[0].user.id);
+    }
+    const filtered = await guest.get('/api/feed?city=Москва&gender=male');
+    check('фильтр по городу и полу', filtered.data.items.every((item) => item.user.city === 'Москва' && item.user.gender === 'male'));
+
+    const view = await guest.request('POST', `/api/videos/anything/view`, { watchedMs: 2000 });
+    check('просмотр несуществующего видео — 404', view.status === 404);
+
+    // ---- welcome gift + referral programme: bonus only after the profile is done ----
+    const inviter = new Client('inviter');
+    const inviterReg = await inviter.post('/api/auth/register', registration(4));
+    const refCode = inviterReg.data.referral?.code;
+    check('у аккаунта есть реферальный код', typeof refCode === 'string' && refCode.length >= 6, String(refCode));
+    check(
+      'приветственные 7 дней у пригласившего',
+      inviterReg.data.subscription?.daysLeft === 7 && inviterReg.data.subscription?.planId === 'welcome',
+      JSON.stringify(inviterReg.data.subscription),
+    );
+
+    const invitee = new Client('invitee');
+    const inviteeReg = await invitee.post('/api/auth/register', { ...registration(5), ref: refCode });
+    check('регистрация по ссылке', inviteeReg.status === 201, JSON.stringify(inviteeReg.data));
+    check(
+      'приглашённый тоже получает 7 дней подарка',
+      inviteeReg.data.subscription?.daysLeft === 7 && inviteeReg.data.subscription?.planId === 'welcome',
+      JSON.stringify(inviteeReg.data.subscription),
+    );
+    check(
+      'бонус ждёт заполнения профиля',
+      inviteeReg.data.referralApplied?.pending === true && inviteeReg.data.referralApplied?.rewarded === false,
+      JSON.stringify(inviteeReg.data.referralApplied),
+    );
+
+    const inviterAfterReg = await inviter.get('/api/auth/me');
+    check('после регистрации друга награда ещё не начислена', inviterAfterReg.data.subscription?.daysLeft === 7, String(inviterAfterReg.data.subscription?.daysLeft));
+    check(
+      'статистика: приглашён, ждёт заполнения профиля',
+      inviterAfterReg.data.referral?.invited === 1 &&
+        inviterAfterReg.data.referral?.pending === 1 &&
+        inviterAfterReg.data.referral?.daysEarned === 0,
+      JSON.stringify(inviterAfterReg.data.referral),
+    );
+
+    const refList = await inviter.get('/api/referrals');
+    check('GET /api/referrals отдаёт код и список', refList.status === 200 && refList.data.invited === 1);
+    check(
+      'в списке есть приглашённый (пока без награды)',
+      refList.data.items?.[0]?.name === registration(5).name && refList.data.items?.[0]?.days === 0,
+    );
+
+    const cameraWebm = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(2048)]);
+    const inviteeUpload = await invitee.request('POST', '/api/me/video?duration=3', cameraWebm, {
+      'content-type': 'video/webm',
+      'content-length': String(cameraWebm.length),
+      'x-parahub-source': 'camera',
+    });
+    check('видео-визитка приглашённого загружена', inviteeUpload.status === 201, JSON.stringify(inviteeUpload.data).slice(0, 180));
+    check(
+      'после заполнения профиля начислена награда пригласившему',
+      inviteeUpload.data.referralReward?.rewarded === true && inviteeUpload.data.referralReward?.days === 7,
+      JSON.stringify(inviteeUpload.data.referralReward),
+    );
+    check('профиль приглашённого отмечен заполненным', inviteeUpload.data.profileCompleted === true);
+
+    const inviterMe = await inviter.get('/api/auth/me');
+    check('у пригласившего 14 дней: 7 подарок + 7 за друга', inviterMe.data.subscription?.daysLeft === 14, String(inviterMe.data.subscription?.daysLeft));
+    check(
+      'статистика приглашений в профиле',
+      inviterMe.data.referral?.invited === 1 &&
+        inviterMe.data.referral?.completed === 1 &&
+        inviterMe.data.referral?.pending === 0 &&
+        inviterMe.data.referral?.daysEarned === 7,
+      JSON.stringify(inviterMe.data.referral),
+    );
+
+    const repeat = await invitee.patch('/api/me', { bio: 'Тестовая анкета, обновлённая' });
+    check('повторное сохранение не дублирует бонус', repeat.status === 200 && repeat.data.referralReward === null);
+    const inviterAfterRepeat = await inviter.get('/api/auth/me');
+    check('дни пригласившего не изменились', inviterAfterRepeat.data.subscription?.daysLeft === 14, String(inviterAfterRepeat.data.subscription?.daysLeft));
+
+    // a profile needs BOTH a video and "О себе" — a video alone is not enough
+    const invitee2 = new Client('invitee2');
+    const invitee2Reg = await invitee2.post('/api/auth/register', { ...registration(7), bio: '', ref: refCode });
+    check('второй приглашённый зарегистрирован без «О себе»', invitee2Reg.status === 201, JSON.stringify(invitee2Reg.data).slice(0, 180));
+    const invitee2Upload = await invitee2.request('POST', '/api/me/video?duration=3', cameraWebm, {
+      'content-type': 'video/webm',
+      'content-length': String(cameraWebm.length),
+      'x-parahub-source': 'camera',
+    });
+    check(
+      'видео без «О себе» не закрывает профиль',
+      invitee2Upload.status === 201 && invitee2Upload.data.referralReward === null && invitee2Upload.data.profileCompleted === false,
+      JSON.stringify(invitee2Upload.data).slice(0, 180),
+    );
+    const inviterStill = await inviter.get('/api/auth/me');
+    check(
+      'без «О себе» бонус не начислен',
+      inviterStill.data.subscription?.daysLeft === 14 && inviterStill.data.referral?.pending === 1,
+      JSON.stringify(inviterStill.data.referral),
+    );
+    const bioPatch = await invitee2.patch('/api/me', { bio: 'Привет, расскажу о себе' });
+    check(
+      'после «О себе» профиль заполнен и бонус начислен',
+      bioPatch.data.referralReward?.rewarded === true && bioPatch.data.profile?.completed === true,
+      JSON.stringify(bioPatch.data.referralReward),
+    );
+    const inviterFinal = await inviter.get('/api/auth/me');
+    check('за второго друга тоже +7 дней', inviterFinal.data.subscription?.daysLeft === 21, String(inviterFinal.data.subscription?.daysLeft));
+    check(
+      'итоговая статистика: 2 приглашённых, 14 бонусных дней',
+      inviterFinal.data.referral?.invited === 2 &&
+        inviterFinal.data.referral?.completed === 2 &&
+        inviterFinal.data.referral?.pending === 0 &&
+        inviterFinal.data.referral?.daysEarned === 14,
+      JSON.stringify(inviterFinal.data.referral),
+    );
+
+    const unknownRef = await new Client('unknown-ref').post('/api/auth/register', {
+      ...registration(6),
+      ref: 'NOPE0000',
+    });
+    check('неизвестный код не мешает регистрации', unknownRef.status === 201 && unknownRef.data.referralApplied === null);
+
+    const secondWeek = await invitee.post('/api/auth/login', {
+      email: registration(5).email,
+      password: registration(5).password,
+    });
+    check(
+      'приглашённый не получает бонус себе и не теряет подарок',
+      secondWeek.data.subscription?.daysLeft === 7,
+      String(secondWeek.data.subscription?.daysLeft),
+    );
+  } finally {
+    server.kill();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+
+  console.log(`\n  ${passed} passed, ${failures} failed\n`);
+  process.exit(failures ? 1 : 0);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

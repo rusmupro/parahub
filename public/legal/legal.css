@@ -147,19 +147,6 @@ img { max-width: 100%; }
 .operator__title { margin: 0 0 7px; font-family: var(--font-display); font-size: 14px; font-weight: 800; }
 .operator p { margin: 0; }
 .operator p + p { margin-top: 4px; }
-.operator--draft { background: #fff5d6; }
-.operator__draft {
-  display: inline-block;
-  margin-top: 9px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
 
 .doc h2 {
   margin: 42px 0 14px;

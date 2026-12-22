@@ -11,6 +11,7 @@ import { registerChatRoutes } from './routes/chat.js';
 import { registerBillingRoutes } from './routes/billing.js';
 import { registerProfileRoutes } from './routes/profile.js';
 import { registerAdminRoutes } from './routes/admin.js';
+import { registerAccountRoutes } from './routes/account.js';
 import { db } from './db.js';
 import { videoView } from './serialize.js';
 import { startTelegramAdminBot } from './adminBot.js';
@@ -25,6 +26,7 @@ registerChatRoutes(router);
 registerBillingRoutes(router);
 registerProfileRoutes(router);
 registerAdminRoutes(router);
+registerAccountRoutes(router);
 
 const SAFE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',

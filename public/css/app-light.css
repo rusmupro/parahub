@@ -802,8 +802,186 @@ h3,
 
 .sub-card__alt {
   margin: 2px 0 8px !important;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.account-access .btn {
+  margin-top: 12px;
+}
+
+.account-methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 10px 0 12px;
+}
+
+.account-method {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px 5px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper-hi);
+  box-shadow: 2px 2px 0 var(--ink);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.account-method i {
+  display: inline-grid;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 4px;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 850;
+}
+
+.sheet--merge .sheet__body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.merge-step {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  background: var(--paper-hi);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.merge-step__num {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--yellow);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 850;
+}
+
+.merge-step h3 {
+  margin: 1px 0 5px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.merge-step p {
+  margin: 0 0 10px;
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.45;
+}
+
+.merge-step .field {
+  margin-bottom: 10px;
+}
+
+.merge-step .btn {
+  width: 100%;
+  height: auto;
+  min-height: 46px;
+  padding: 10px 12px;
+  font-size: 13px;
+  white-space: normal;
+}
+
+.merge-code {
+  margin-top: 9px;
+  padding: 10px;
+  border: 2px dashed var(--ink);
+  border-radius: 12px;
+  background: var(--yellow);
+  text-align: center;
+}
+
+.merge-code code {
+  display: block;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: 850;
+  letter-spacing: 0.07em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.merge-code .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.merge-code .link svg {
+  width: 15px;
+  height: 15px;
+}
+
+.merge-code .form-note {
+  margin: 7px 0 0;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.merge-divider {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.merge-divider::before,
+.merge-divider::after {
+  flex: 1;
+  height: 2px;
+  background: var(--line-strong);
+  content: "";
+}
+
+.merge-warning {
+  padding: 8px 10px !important;
+  border: 2px solid var(--tomato);
+  border-radius: 10px;
+  background: #fff1ed;
+  color: var(--ink) !important;
+  font-size: 11.5px !important;
+}
+
+.merge-note {
+  margin: 0;
+  font-size: 11.5px;
   line-height: 1.45;
   text-align: center;
 }

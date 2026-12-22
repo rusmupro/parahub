@@ -110,6 +110,17 @@ export function meView(user) {
         }
       : null,
     profile: profileChecklist(user),
+    identities: db
+      .prepare('SELECT provider, email, name, avatar_url, created_at FROM identities WHERE user_id = ? ORDER BY created_at')
+      .all(user.id)
+      .map((row) => ({
+        provider: row.provider,
+        email: row.email || '',
+        name: row.name || '',
+        avatarUrl: row.avatar_url || null,
+        createdAt: row.created_at,
+      })),
+    hasPassword: user.password_hash !== '!external-only',
     legal: legalStatus(user.id),
   };
 }

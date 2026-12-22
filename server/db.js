@@ -321,6 +321,15 @@ CREATE TABLE IF NOT EXISTS admin_passkey_challenges (
   used_at    INTEGER
 );
 
+CREATE TABLE IF NOT EXISTS account_merge_codes (
+  code       TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at    INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_account_merge_user ON account_merge_codes(user_id);
+
 CREATE TABLE IF NOT EXISTS admin_bot_state (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

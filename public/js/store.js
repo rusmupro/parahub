@@ -8,6 +8,8 @@ export const store = {
   referral: null,
   profile: null,
   invitedBy: null,
+  identities: [],
+  hasPassword: false,
   plans: [],
   rules: {},
   legal: { version: '', required: [], documents: [], accepted: {}, needsAcceptance: false },
@@ -44,6 +46,8 @@ export function applyMe(payload) {
   store.referral = payload.referral || null;
   store.profile = payload.profile || null;
   store.invitedBy = payload.invitedBy || null;
+  store.identities = Array.isArray(payload.identities) ? payload.identities : [];
+  store.hasPassword = Boolean(payload.hasPassword);
   if (payload.legal) store.legal = payload.legal;
   emit('me', payload);
 }
@@ -72,6 +76,8 @@ export function resetStore() {  store.me = null;
   store.stats = null;
   store.profile = null;
   store.invitedBy = null;
+  store.identities = [];
+  store.hasPassword = false;
   store.conversations = [];
   store.unreadTotal = 0;
   store.feed.items = [];

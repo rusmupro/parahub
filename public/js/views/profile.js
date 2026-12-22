@@ -17,6 +17,7 @@ import { openAuth } from './auth.js';
 import { openPaywall, openPromoCode } from './paywall.js';
 import { showIntro } from './intro.js';
 import { openShareSheet } from '../share.js';
+import { openAccountMergeSheet } from '../accountMerge.js';
 
 export async function renderMe(root) {
   if (!store.me) {
@@ -105,6 +106,7 @@ export async function renderMe(root) {
         ${inviteProgressCard(store.invitedBy, store.profile)}
         ${subscriptionCard(sub)}
         ${referralCard(store.referral)}
+        ${loginMethodsCard(store.identities, store.hasPassword)}
 
         <div class="block">
           <div class="block__head">
@@ -167,6 +169,7 @@ export async function renderMe(root) {
   root.querySelector('[data-action="promo"]')?.addEventListener('click', () =>
     openPromoCode({ onSuccess: () => renderMe(root) }),
   );
+  root.querySelector('[data-action="merge-accounts"]')?.addEventListener('click', () => openAccountMergeSheet());
 
   root.querySelector('[data-action="cancel-sub"]')?.addEventListener('click', async (event) => {
     const button = event.currentTarget;
@@ -556,6 +559,34 @@ function subscriptionCard(sub) {
       </ul>
       <button class="btn" type="button" data-action="paywall">${icon(salesEnabled ? 'lock' : 'star')} ${salesEnabled ? 'Открыть сообщения' : 'Как открыть PARAHUB+'}</button>
       <button class="link" type="button" data-action="promo" style="display:block;margin:10px auto 0;font-size:12px">У меня есть промокод</button>
+    </div>`;
+}
+
+function loginMethodsCard(identities = [], hasPassword = false) {
+  const labels = { yandex: 'Яндекс ID', vk: 'VK ID', telegram: 'Telegram' };
+  const marks = { yandex: 'Я', vk: 'VK', telegram: 'TG' };
+  const methods = [];
+  if (hasPassword) methods.push({ key: 'email', label: 'E-mail и пароль', mark: '@' });
+  for (const identity of identities || []) {
+    if (!identity?.provider || methods.some((method) => method.key === identity.provider)) continue;
+    methods.push({
+      key: identity.provider,
+      label: labels[identity.provider] || identity.provider,
+      mark: marks[identity.provider] || identity.provider.slice(0, 2).toUpperCase(),
+    });
+  }
+  if (!methods.length) return '';
+  return `
+    <div class="block account-access">
+      <div class="block__head">
+        <h3>Вход и аккаунты</h3>
+        <span class="pill">${methods.length} ${plural(methods.length, 'способ', 'способа', 'способов')}</span>
+      </div>
+      <p class="ref-card__text">Эти способы входа привязаны к вашей анкете. Если из-за них появился второй аккаунт, его можно объединить с этим.</p>
+      <div class="account-methods">
+        ${methods.map((method) => `<span class="account-method"><i>${esc(method.mark)}</i>${esc(method.label)}</span>`).join('')}
+      </div>
+      <button class="btn" type="button" data-action="merge-accounts">${icon('users')} Объединить аккаунты</button>
     </div>`;
 }
 

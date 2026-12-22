@@ -10,6 +10,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -166,6 +167,83 @@ function seedFeedFixtures() {
   });
   db.close();
   return people.length;
+}
+
+/**
+ * Creates a social-only account (the way VK/Telegram login creates one) with
+ * an active welcome subscription and a ready-to-use session cookie.
+ */
+function seedSocialAccount({
+  provider,
+  name,
+  age = null,
+  city = '',
+  bio = '',
+  interests = '[]',
+  withVideo = false,
+}) {
+  const database = new DatabaseSync(path.join(dataDir, 'parahub.db'));
+  const at = Date.now();
+  const suffix = randomBytes(6).toString('hex');
+  const id = `u_merge_${suffix}`;
+  const token = `merge_${randomBytes(18).toString('hex')}`;
+  const providerUserId = `merge_${provider}_${suffix}`;
+  database
+    .prepare(
+      `INSERT INTO users
+         (id, email, password_hash, name, age, city, gender, bio, job, interests, looking_for,
+          ref_code, moderation_status, created_at, last_seen_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    )
+    .run(
+      id,
+      `${provider}_${suffix}@login.parahub.ru`,
+      '!external-only',
+      name,
+      age,
+      city,
+      'other',
+      bio,
+      '',
+      interests,
+      'Общение',
+      `MR${suffix.toUpperCase()}`,
+      'approved',
+      at,
+      at,
+    );
+  database
+    .prepare(
+      'INSERT INTO identities (id, user_id, provider, provider_user_id, email, name, avatar_url, created_at) VALUES (?,?,?,?,?,?,?,?)',
+    )
+    .run(`id_${suffix}`, id, provider, providerUserId, null, name, null, at);
+  database
+    .prepare(
+      `INSERT INTO subscriptions
+         (id, user_id, plan_id, price, currency, provider, status, is_lifetime, started_at, expires_at, created_at)
+       VALUES (?,?,?,0,'RUB','welcome','active',0,?,?,?)`,
+    )
+    .run(`sub_${suffix}`, id, 'welcome', at, at + 7 * 86_400_000, at);
+  let videoId = null;
+  if (withVideo) {
+    videoId = `v_merge_${suffix}`;
+    database
+      .prepare(
+        `INSERT INTO videos
+           (id, user_id, file, poster, caption, duration_ms, is_primary, moderation_status, created_at)
+         VALUES (?,?,?,?,?,?,1,'approved',?)`,
+      )
+      .run(videoId, id, 'merge-test-video.webm', null, '', 5000, at);
+  }
+  database
+    .prepare(
+      'INSERT INTO sessions (token_hash, user_id, created_at, expires_at, user_agent) VALUES (?,?,?,?,?)',
+    )
+    .run(createHash('sha256').update(token).digest('hex'), id, at, at + 30 * 86_400_000, 'merge-test');
+  database.close();
+  const client = new Client(`merge-${provider}`);
+  client.cookies.set('ph_session', token);
+  return { id, client, videoId };
 }
 
 async function main() {
@@ -1073,6 +1151,141 @@ async function main() {
         passkeyRegistrationLocked.status === 403 &&
         (await alice.get('/api/auth/me')).data.user?.id === aliceId,
       `${lock.status}/${afterLock.status}/${afterLock.data.error}`,
+    );
+
+    // ---- merging duplicate VK/Telegram accounts ----
+    const mergePrimary = seedSocialAccount({
+      provider: 'vk',
+      name: 'Основной',
+      age: null,
+      city: '',
+      bio: '',
+      interests: '[]',
+      withVideo: false,
+    });
+    const mergeSecondary = seedSocialAccount({
+      provider: 'telegram',
+      name: 'Дубликат',
+      age: 29,
+      city: 'Казань',
+      bio: 'Био из дубликата',
+      interests: '["книги","кино"]',
+      withVideo: true,
+    });
+    const mergeAt = Date.now();
+    const mergeDb = new DatabaseSync(path.join(dataDir, 'parahub.db'));
+    mergeDb
+      .prepare('INSERT OR IGNORE INTO likes (liker_id, target_id, created_at) VALUES (?,?,?)')
+      .run(mergePrimary.id, 'u_feed_anna', mergeAt);
+    mergeDb
+      .prepare('INSERT OR IGNORE INTO likes (liker_id, target_id, created_at) VALUES (?,?,?)')
+      .run(mergeSecondary.id, 'u_feed_anna', mergeAt);
+    const mergeConversationId = `c_merge_${randomBytes(6).toString('hex')}`;
+    const [mergeA, mergeB] = [mergeSecondary.id, bobId].sort();
+    mergeDb
+      .prepare('INSERT INTO conversations (id, user_a, user_b, created_at, last_message_at) VALUES (?,?,?,?,?)')
+      .run(mergeConversationId, mergeA, mergeB, mergeAt, mergeAt);
+    const mergeMessageId = `m_merge_${randomBytes(6).toString('hex')}`;
+    mergeDb
+      .prepare('INSERT INTO messages (id, conversation_id, sender_id, body, created_at) VALUES (?,?,?,?,?)')
+      .run(mergeMessageId, mergeConversationId, mergeSecondary.id, 'Привет из дубликата', mergeAt);
+    mergeDb.close();
+
+    const mergeNoAuth = await guest.post('/api/account/merge-code', {});
+    check('код объединения недоступен без входа', mergeNoAuth.status === 401);
+    const mergeCode = await mergePrimary.client.post('/api/account/merge-code', {});
+    check(
+      'основной аккаунт получает одноразовый код объединения',
+      mergeCode.status === 200 &&
+        /^PH-[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(mergeCode.data.code || '') &&
+        mergeCode.data.expiresAt > Date.now() + 10 * 60_000,
+      JSON.stringify(mergeCode.data),
+    );
+    const mergeSelf = await mergePrimary.client.post('/api/account/merge', { code: mergeCode.data.code });
+    check(
+      'нельзя объединить аккаунт сам с собой',
+      mergeSelf.status === 400 && mergeSelf.data.error === 'merge_self',
+      JSON.stringify(mergeSelf.data),
+    );
+    const passwordDuplicate = new Client('merge-password-duplicate');
+    const passwordRegistration = await passwordDuplicate.post('/api/auth/register', registration(40));
+    const passwordMerge = await passwordDuplicate.post('/api/account/merge', { code: mergeCode.data.code });
+    const passwordAccountAlive = await passwordDuplicate.get('/api/auth/me');
+    check(
+      'аккаунт с e-mail и паролем нельзя присоединить как дубликат — данные и сессия целы',
+      passwordRegistration.status === 201 &&
+        passwordMerge.status === 400 &&
+        passwordMerge.data.error === 'merge_password_account' &&
+        passwordAccountAlive.data.user?.id === passwordRegistration.data.user?.id,
+      `${passwordMerge.status}/${passwordMerge.data.error}/${passwordAccountAlive.data.user?.id}`,
+    );
+    const mergeBadCode = await mergeSecondary.client.post('/api/account/merge', { code: 'PH-AAAAA-BBBBB' });
+    check(
+      'неверный код объединения отклоняется',
+      mergeBadCode.status === 400 && mergeBadCode.data.error === 'merge_code_invalid',
+      JSON.stringify(mergeBadCode.data),
+    );
+    const merged = await mergeSecondary.client.post('/api/account/merge', { code: mergeCode.data.code });
+    check(
+      'Telegram-дубликат объединяется с VK-аккаунтом, сессия ведёт в основной',
+      merged.status === 200 &&
+        merged.data.merged === true &&
+        merged.data.user?.id === mergePrimary.id &&
+        merged.data.user?.name === 'Основной' &&
+        merged.data.hasPassword === false &&
+        merged.data.identities?.map((item) => item.provider).sort().join(',') === 'telegram,vk',
+      JSON.stringify({ status: merged.status, user: merged.data.user?.id, error: merged.data.error }),
+    );
+    check(
+      'недостающие поля анкеты заполнены из дубликата, его видео стало основным',
+      merged.data.user?.age === 29 &&
+        merged.data.user?.city === 'Казань' &&
+        merged.data.user?.bio === 'Био из дубликата' &&
+        merged.data.profile?.completed === true &&
+        merged.data.stats?.videos === 1,
+      JSON.stringify({ user: merged.data.user, profile: merged.data.profile, stats: merged.data.stats }),
+    );
+    check(
+      'остаток подписки дубликата прибавлен к подписке основного аккаунта',
+      merged.data.subscription?.daysLeft === 14 && merged.data.capabilities?.canMessage === true,
+      JSON.stringify(merged.data.subscription),
+    );
+
+    const mergeCheckDb = new DatabaseSync(path.join(dataDir, 'parahub.db'));
+    const duplicateRemoved = !mergeCheckDb.prepare('SELECT 1 AS x FROM users WHERE id = ?').get(mergeSecondary.id);
+    const movedVideo = mergeCheckDb
+      .prepare('SELECT user_id, is_primary FROM videos WHERE id = ?')
+      .get(mergeSecondary.videoId);
+    const movedConversation = mergeCheckDb
+      .prepare('SELECT user_a, user_b FROM conversations WHERE id = ?')
+      .get(mergeConversationId);
+    const movedMessage = mergeCheckDb.prepare('SELECT sender_id FROM messages WHERE id = ?').get(mergeMessageId);
+    const mergedLikeCount = mergeCheckDb
+      .prepare('SELECT COUNT(*) AS c FROM likes WHERE liker_id = ? AND target_id = ?')
+      .get(mergePrimary.id, 'u_feed_anna').c;
+    mergeCheckDb.close();
+    check(
+      'дубликат удалён, видео, переписка и лайки перенесены без дублей',
+      duplicateRemoved &&
+        movedVideo?.user_id === mergePrimary.id &&
+        Number(movedVideo?.is_primary) === 1 &&
+        movedConversation &&
+        [movedConversation.user_a, movedConversation.user_b].includes(mergePrimary.id) &&
+        [movedConversation.user_a, movedConversation.user_b].includes(bobId) &&
+        movedMessage?.sender_id === mergePrimary.id &&
+        mergedLikeCount === 1,
+      JSON.stringify({ duplicateRemoved, movedVideo, movedConversation, movedMessage, mergedLikeCount }),
+    );
+    const mergeAfterRefresh = await mergeSecondary.client.get('/api/auth/me');
+    const mergePrimaryMe = await mergePrimary.client.get('/api/auth/me');
+    const mergeReplay = await mergePrimary.client.post('/api/account/merge', { code: mergeCode.data.code });
+    check(
+      'после объединения сессия дубликата работает в основном аккаунте, а код больше не действует',
+      mergeAfterRefresh.data.user?.id === mergePrimary.id &&
+        mergePrimaryMe.data.user?.id === mergePrimary.id &&
+        mergeReplay.status === 400 &&
+        mergeReplay.data.error === 'merge_code_invalid',
+      JSON.stringify({ after: mergeAfterRefresh.data.user?.id, original: mergePrimaryMe.data.user?.id, replay: mergeReplay.data }),
     );
   } finally {
     server.kill();

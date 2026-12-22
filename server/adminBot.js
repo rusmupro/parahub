@@ -1,4 +1,4 @@
-import { db, now } from './db.js';
+import { db, now, hasActiveSubscription } from './db.js';
 import fs from 'node:fs';
 import https from 'node:https';
 import path from 'node:path';
@@ -459,10 +459,147 @@ async function sendSupportIntro(chatId) {
       'Здравствуйте! Это бот PARAHUB.',
       'Если с приложением что-то не так или есть вопрос — просто напишите сюда одним сообщением. Я передам его владельцу.',
       '',
+      '/profile — ваша анкета и статистика',
+      '/digest — ежедневная подборка анкет (включить и получить сейчас)',
+      '/digest_off — отключить ежедневную подборку',
+      '',
       `Приложение: ${appUrl()}`,
     ].join('\n'),
     reply_markup: appInlineKeyboard(),
   });
+}
+
+async function sendUserProfile(chatId, telegramId) {
+  const user = db
+    .prepare(
+      `SELECT u.* FROM identities i JOIN users u ON u.id = i.user_id
+        WHERE i.provider = 'telegram' AND i.provider_user_id = ? LIMIT 1`,
+    )
+    .get(String(telegramId));
+  if (!user) {
+    await softCall('sendMessage', {
+      chat_id: chatId,
+      text: 'Telegram ещё не привязан к анкете PARAHUB. Откройте приложение кнопкой ниже — вход выполнится автоматически, после чего /profile покажет вашу анкету.',
+      reply_markup: appInlineKeyboard(),
+    });
+    return;
+  }
+  const likes = db.prepare('SELECT COUNT(*) AS c FROM likes WHERE target_id = ?').get(user.id).c;
+  const views = db
+    .prepare('SELECT COUNT(*) AS c FROM views w JOIN videos v ON v.id = w.video_id WHERE v.user_id = ?')
+    .get(user.id).c;
+  const video = db
+    .prepare('SELECT moderation_status, duration_ms FROM videos WHERE user_id = ? AND is_primary = 1 ORDER BY created_at DESC LIMIT 1')
+    .get(user.id);
+  const profileStatus =
+    user.moderation_status === 'approved'
+      ? 'опубликована'
+      : user.moderation_status === 'pending'
+        ? 'на проверке'
+        : 'отклонена';
+  const videoStatus = !video
+    ? 'ещё не записано'
+    : video.moderation_status === 'approved'
+      ? 'проверено и опубликовано'
+      : video.moderation_status === 'pending'
+        ? 'на проверке'
+        : 'отклонено';
+  const text = [
+    '👤 Ваша анкета PARAHUB',
+    `${user.name}${user.age ? `, ${user.age}` : ''}${user.city ? ` · ${user.city}` : ''}`,
+    `Анкета: ${profileStatus}`,
+    `Видео: ${videoStatus}`,
+    `Лайков: ${likes} · Просмотров: ${views}`,
+    `PARAHUB+: ${hasActiveSubscription(user.id) ? 'активен' : 'не активен'}`,
+    '',
+    'Записать новое видео и изменить описание можно в приложении.',
+  ].join('\n');
+  await softCall('sendMessage', {
+    chat_id: chatId,
+    text,
+    reply_markup: { inline_keyboard: [[{ text: 'Открыть мою анкету', web_app: { url: `${appUrl()}#/me` } }]] },
+  });
+}
+
+function digestProfiles(excludeId = '') {
+  return db
+    .prepare(
+      `SELECT u.*, v.caption,
+              (SELECT COUNT(*) FROM likes l WHERE l.target_id = u.id) AS likes_count
+         FROM users u
+         JOIN videos v ON v.user_id = u.id AND v.is_primary = 1
+        WHERE u.discoverable = 1 AND u.moderation_status = 'approved'
+          AND v.moderation_status = 'approved' AND u.id != ?
+        ORDER BY CASE WHEN u.last_seen_at >= ? THEN 0 ELSE 1 END,
+                 likes_count DESC, v.created_at DESC, u.id
+        LIMIT 3`,
+    )
+    .all(excludeId, now() - 3 * 24 * 60 * 60_000);
+}
+
+async function sendDailyDigest(chatId, telegramId, { fromCommand = false } = {}) {
+  const subscription = db
+    .prepare('SELECT user_id FROM telegram_digest_subscriptions WHERE telegram_id = ?')
+    .get(String(telegramId));
+  const linked = subscription?.user_id
+    ? null
+    : db
+        .prepare("SELECT user_id FROM identities WHERE provider = 'telegram' AND provider_user_id = ? LIMIT 1")
+        .get(String(telegramId));
+  const profiles = digestProfiles(subscription?.user_id || linked?.user_id || '');
+  if (!profiles.length) {
+    if (fromCommand) {
+      await softCall('sendMessage', {
+        chat_id: chatId,
+        text: 'Пока нет опубликованных анкет для подборки. Попробуйте команду /digest позже.',
+      });
+    }
+    return false;
+  }
+  const lines = profiles.map((profile, index) => {
+    const title = `${index + 1}. ${profile.name}${profile.age ? `, ${profile.age}` : ''}${profile.city ? ` · ${profile.city}` : ''}`;
+    return profile.caption ? `${title}\n${String(profile.caption).slice(0, 100)}` : title;
+  });
+  const lead = fromCommand ? '☀️ Ваша подборка PARAHUB' : '☀️ Доброе утро! Свежая подборка PARAHUB';
+  const footer = fromCommand
+    ? 'Подборка будет приходить раз в сутки. Отключить: /digest_off'
+    : 'Открывайте видео в приложении. Отключить подборку: /digest_off';
+  const sent = await softCall('sendMessage', {
+    chat_id: chatId,
+    text: `${lead}\n\n${lines.join('\n\n')}\n\n${footer}`,
+    reply_markup: { inline_keyboard: [[{ text: 'Открыть подборку', web_app: { url: `${appUrl()}#/feed` } }]] },
+  });
+  if (sent) {
+    db.prepare('UPDATE telegram_digest_subscriptions SET last_sent_at = ? WHERE telegram_id = ?').run(
+      now(),
+      String(telegramId),
+    );
+    return true;
+  }
+  return false;
+}
+
+async function runDailyDigests() {
+  if (!botToken()) return;
+  const due = db
+    .prepare(
+      `SELECT telegram_id FROM telegram_digest_subscriptions
+        WHERE last_sent_at IS NULL OR last_sent_at <= ?`,
+    )
+    .all(now() - 24 * 60 * 60_000);
+  for (const row of due) {
+    try {
+      const sent = await sendDailyDigest(row.telegram_id, row.telegram_id);
+      if (!sent) {
+        db.prepare('UPDATE telegram_digest_subscriptions SET last_sent_at = ? WHERE telegram_id = ?').run(
+          now(),
+          row.telegram_id,
+        );
+      }
+    } catch (error) {
+      console.warn(`[daily-digest] ${error.message}`);
+    }
+  }
 }
 
 async function linkAdminByCode(telegramUser, code) {
@@ -634,6 +771,35 @@ export async function handleTelegramAdminUpdate(update) {
     return;
   }
 
+  if (command === '/profile' || command === '/me') {
+    await sendUserProfile(chatId, telegramUser.id);
+    return;
+  }
+
+  if (command === '/digest' || command === '/daily') {
+    const linkedUser = db
+      .prepare(
+        "SELECT user_id FROM identities WHERE provider = 'telegram' AND provider_user_id = ? LIMIT 1",
+      )
+      .get(String(telegramUser.id));
+    db.prepare(
+      `INSERT INTO telegram_digest_subscriptions (telegram_id, user_id, created_at)
+       VALUES (?,?,?)
+       ON CONFLICT(telegram_id) DO UPDATE SET user_id = excluded.user_id`,
+    ).run(String(telegramUser.id), linkedUser?.user_id || null, now());
+    await sendDailyDigest(chatId, telegramUser.id, { fromCommand: true });
+    return;
+  }
+
+  if (command === '/digest_off' || command === '/digestoff') {
+    db.prepare('DELETE FROM telegram_digest_subscriptions WHERE telegram_id = ?').run(String(telegramUser.id));
+    await softCall('sendMessage', {
+      chat_id: chatId,
+      text: 'Ежедневная подборка отключена. Включить снова: /digest.',
+    });
+    return;
+  }
+
   if (!linked) {
     if (command === '/start' || command === '/help') {
       await sendSupportIntro(chatId);
@@ -689,11 +855,21 @@ export async function handleTelegramAdminUpdate(update) {
 
 let botStarted = false;
 let botRunning = false;
+let digestInterval = null;
 
 export function startTelegramAdminBot() {
   if (botStarted || !botToken()) return false;
   botStarted = true;
   botRunning = true;
+  if (!digestInterval) {
+    digestInterval = setInterval(() => {
+      void runDailyDigests();
+    }, 15 * 60_000);
+    digestInterval.unref?.();
+    setTimeout(() => {
+      void runDailyDigests();
+    }, 45_000).unref?.();
+  }
   (async () => {
     try {
       const previous = db.prepare("SELECT value FROM admin_bot_state WHERE key = 'last_update_id'").get();

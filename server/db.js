@@ -357,6 +357,13 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   failure_count   INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id);
+
+CREATE TABLE IF NOT EXISTS telegram_digest_subscriptions (
+  telegram_id  TEXT PRIMARY KEY,
+  user_id      TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at   INTEGER NOT NULL,
+  last_sent_at INTEGER
+);
 `);
 
 // The owner account is provisioned through deployment environment, not a

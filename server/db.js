@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   currency   TEXT NOT NULL DEFAULT 'RUB',
   provider   TEXT NOT NULL DEFAULT 'demo',
   status     TEXT NOT NULL DEFAULT 'active',
+  is_lifetime INTEGER NOT NULL DEFAULT 0,
   started_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL
@@ -172,6 +173,11 @@ if (!videoColumns.includes('moderated_by')) {
 }
 if (!videoColumns.includes('moderation_note')) {
   db.exec("ALTER TABLE videos ADD COLUMN moderation_note TEXT DEFAULT ''");
+}
+
+const subscriptionColumns = db.prepare('PRAGMA table_info(subscriptions)').all().map((column) => column.name);
+if (!subscriptionColumns.includes('is_lifetime')) {
+  db.exec('ALTER TABLE subscriptions ADD COLUMN is_lifetime INTEGER NOT NULL DEFAULT 0');
 }
 
 db.exec(`
@@ -278,6 +284,20 @@ CREATE TABLE IF NOT EXISTS video_moderation_log (
 );
 CREATE INDEX IF NOT EXISTS idx_videomodlog_video ON video_moderation_log(video_id);
 
+CREATE TABLE IF NOT EXISTS promo_codes (
+  id         TEXT PRIMARY KEY,
+  code       TEXT NOT NULL UNIQUE,
+  kind       TEXT NOT NULL,
+  created_by TEXT,
+  created_at INTEGER NOT NULL,
+  used_by    TEXT,
+  used_at    INTEGER,
+  used_subscription_id TEXT,
+  revoked_at INTEGER,
+  revoked_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_promo_codes_created ON promo_codes(created_at);
+
 CREATE TABLE IF NOT EXISTS admin_bot_state (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -334,8 +354,9 @@ export function hasActiveSubscription(userId) {
     .prepare(
       // a canceled subscription keeps working until the paid period ends
       `SELECT * FROM subscriptions
-        WHERE user_id = ? AND status IN ('active', 'canceled') AND expires_at > ?
-        ORDER BY expires_at DESC LIMIT 1`,
+       WHERE user_id = ? AND status IN ('active', 'canceled')
+         AND (is_lifetime = 1 OR expires_at > ?)
+       ORDER BY is_lifetime DESC, expires_at DESC LIMIT 1`,
     )
     .get(userId, now());
   return row || null;

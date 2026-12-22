@@ -910,6 +910,115 @@ async function main() {
         overviewAfterRead.data.feedback?.find((item) => item.id === supportId)?.readAt,
     );
 
+    // ---- admin promo codes: unique, one-time, 1/3/12 months and lifetime FIRST ----
+    const promoUser = new Client('promo-user');
+    const promoReg = await promoUser.post('/api/auth/register', registration(16));
+    check('пользователь для промокодов зарегистрирован', promoReg.status === 201);
+    const promoOverview = await alice.get('/api/admin/overview');
+    check(
+      'в админке доступны четыре типа промокодов',
+      promoOverview.data.promoKinds?.map((item) => item.id).join(',') === 'month,quarter,year,first' &&
+        Array.isArray(promoOverview.data.promos),
+    );
+    const monthPromo = await alice.post('/api/admin/promo-codes', { kind: 'month' });
+    const monthPromoAgain = await alice.post('/api/admin/promo-codes', { kind: 'month' });
+    check(
+      'админ создаёт уникальный код на 1 месяц',
+      monthPromo.status === 201 &&
+        /^PH-1M-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(monthPromo.data.promo.code) &&
+        monthPromoAgain.data.promo.code !== monthPromo.data.promo.code,
+      JSON.stringify(monthPromo.data).slice(0, 220),
+    );
+
+    const beforePromo = await promoUser.get('/api/auth/me');
+    const monthRedeem = await promoUser.post('/api/billing/promo', {
+      code: monthPromo.data.promo.code.toLowerCase(),
+    });
+    check(
+      'код на 1 месяц даёт ровно 30 дней и складывается с остатком',
+      monthRedeem.status === 200 &&
+        monthRedeem.data.subscription?.planId === 'promo_month' &&
+        monthRedeem.data.subscription?.daysLeft >= 36 &&
+        monthRedeem.data.subscription?.expiresAt - beforePromo.data.subscription?.expiresAt === 30 * 86_400_000,
+      JSON.stringify(monthRedeem.data).slice(0, 220),
+    );
+    const monthReuse = await promoUser.post('/api/billing/promo', { code: monthPromo.data.promo.code });
+    check(
+      'использованный код нельзя активировать повторно (409)',
+      monthReuse.status === 409 && monthReuse.data.error === 'promo_used',
+    );
+
+    const afterMonth = await promoUser.get('/api/auth/me');
+    const quarterPromo = await alice.post('/api/admin/promo-codes', { kind: 'quarter' });
+    const quarterRedeem = await promoUser.post('/api/billing/promo', { code: quarterPromo.data.promo.code });
+    check(
+      'код на 3 месяца добавляет 90 дней к текущему сроку',
+      quarterRedeem.status === 200 &&
+        quarterRedeem.data.subscription?.planId === 'promo_quarter' &&
+        quarterRedeem.data.subscription?.expiresAt - afterMonth.data.subscription?.expiresAt === 90 * 86_400_000,
+    );
+    const afterQuarter = await promoUser.get('/api/auth/me');
+    const yearPromo = await alice.post('/api/admin/promo-codes', { kind: 'year' });
+    const yearRedeem = await promoUser.post('/api/billing/promo', { code: yearPromo.data.promo.code });
+    check(
+      'код на 1 год добавляет 365 дней к текущему сроку',
+      yearRedeem.status === 200 &&
+        yearRedeem.data.subscription?.planId === 'promo_year' &&
+        yearRedeem.data.subscription?.expiresAt - afterQuarter.data.subscription?.expiresAt === 365 * 86_400_000,
+    );
+
+    const firstPromo = await alice.post('/api/admin/promo-codes', { kind: 'first' });
+    const firstRedeem = await promoUser.post('/api/billing/promo', { code: firstPromo.data.promo.code });
+    check(
+      'код PARAHUB FIRST даёт бессрочную подписку',
+      firstPromo.status === 201 &&
+        firstRedeem.status === 200 &&
+        firstRedeem.data.subscription?.planId === 'first' &&
+        firstRedeem.data.subscription?.planTitle === 'PARAHUB FIRST' &&
+        firstRedeem.data.subscription?.lifetime === true &&
+        firstRedeem.data.subscription?.daysLeft === null &&
+        firstRedeem.data.subscription?.active === true,
+      JSON.stringify(firstRedeem.data).slice(0, 240),
+    );
+    const lifetimeMe = await promoUser.get('/api/auth/me');
+    check(
+      'PARAHUB FIRST открывает возможности подписки без срока',
+      lifetimeMe.data.subscription?.lifetime === true &&
+        lifetimeMe.data.capabilities?.canMessage === true &&
+        lifetimeMe.data.capabilities?.canSeeLikes === true,
+    );
+    const unusedAfterFirst = await alice.post('/api/admin/promo-codes', { kind: 'month' });
+    const blockedAfterFirst = await promoUser.post('/api/billing/promo', { code: unusedAfterFirst.data.promo.code });
+    const overviewAfterBlocked = await alice.get('/api/admin/overview');
+    check(
+      'после FIRST другой код не тратится',
+      blockedAfterFirst.status === 409 &&
+        blockedAfterFirst.data.error === 'lifetime_active' &&
+        overviewAfterBlocked.data.promos?.find((item) => item.id === unusedAfterFirst.data.promo.id)?.status === 'active',
+    );
+    const lifetimeCheckout = await promoUser.post('/api/billing/checkout', { planId: 'month' });
+    const lifetimeCancel = await promoUser.post('/api/billing/cancel', {});
+    check(
+      'бессрочную подписку нельзя отменить или заменить покупкой',
+      lifetimeCheckout.status === 409 &&
+        lifetimeCheckout.data.error === 'lifetime_active' &&
+        lifetimeCancel.status === 400 &&
+        lifetimeCancel.data.error === 'lifetime_not_cancelable',
+    );
+
+    const revocable = await alice.post('/api/admin/promo-codes', { kind: 'quarter' });
+    const revoked = await alice.post(`/api/admin/promo-codes/${revocable.data.promo.id}/revoke`, {});
+    const revokedTry = await promoUser.post('/api/billing/promo', {
+      code: revocable.data.promo.code,
+    });
+    check(
+      'отозванный админом код не активируется',
+      revoked.status === 200 &&
+        revoked.data.promo?.status === 'revoked' &&
+        revokedTry.status === 410 &&
+        revokedTry.data.error === 'promo_revoked',
+    );
+
     const lock = await alice.post('/api/admin/lock', {});
     const afterLock = await alice.get('/api/admin/overview');
     check(

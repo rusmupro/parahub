@@ -5,6 +5,7 @@ import { navigate } from '../router.js';
 
 const STATUS_LABEL = { pending: 'На проверке', approved: 'Опубликована', rejected: 'Отклонена' };
 const VIDEO_STATUS_LABEL = { pending: 'На проверке', approved: 'Опубликовано', rejected: 'Отклонено' };
+const PROMO_STATUS_LABEL = { active: 'Свободен', used: 'Использован', revoked: 'Отозван' };
 
 function when(ts) {
   try {
@@ -72,6 +73,29 @@ function videoCard(video) {
       <div class="admin-profile__actions">
         ${(pending || video.moderationStatus === 'rejected') ? `<button class="admin-btn admin-btn--ok" type="button" data-action="video-moderation" data-id="${esc(video.id)}" data-status="approved">${icon('check')}Одобрить видео</button>` : ''}
         ${(pending || video.moderationStatus === 'approved') ? `<button class="admin-btn admin-btn--bad" type="button" data-action="video-moderation" data-id="${esc(video.id)}" data-status="rejected">${icon('close')}${pending ? 'Отклонить' : 'Снять видео'}</button>` : ''}
+      </div>
+    </article>`;
+}
+
+function promoCard(promo) {
+  const status = esc(promo.status || 'active');
+  return `
+    <article class="admin-promo admin-promo--${status}">
+      <div class="admin-promo__main">
+        <div class="admin-promo__top">
+          <b>${esc(promo.label)}</b>
+          <span class="admin-status admin-status--promo-${status}">${esc(PROMO_STATUS_LABEL[promo.status] || promo.status)}</span>
+        </div>
+        <code class="admin-promo__code">${esc(promo.code)}</code>
+        <p class="admin-profile__meta">
+          ${promo.status === 'used'
+            ? `Использован ${esc(when(promo.usedAt))}${promo.usedByName ? ` · ${esc(promo.usedByName)}` : ''}${promo.usedByEmail ? ` · ${esc(promo.usedByEmail)}` : ''}`
+            : `Создан ${esc(when(promo.createdAt))}`}
+        </p>
+      </div>
+      <div class="admin-promo__actions">
+        ${promo.status === 'active' ? `<button class="admin-btn admin-btn--small" type="button" data-action="promo-copy" data-code="${esc(promo.code)}">Копировать</button>` : ''}
+        ${promo.status === 'active' ? `<button class="admin-btn admin-btn--small admin-btn--bad" type="button" data-action="promo-revoke" data-id="${esc(promo.id)}">Отозвать</button>` : ''}
       </div>
     </article>`;
 }
@@ -202,6 +226,9 @@ export async function renderAdmin(root) {
     const feedback = data.feedback || [];
     const pendingVideos = data.pendingVideos || [];
     const recentVideos = (data.recentVideos || []).slice(0, 10);
+    const promos = (data.promos || []).slice(0, 80);
+    const promoKinds = data.promoKinds || [];
+    const activePromos = promos.filter((promo) => promo.status === 'active').length;
     body.innerHTML = `
       <div class="admin-title">
         <div>
@@ -269,6 +296,20 @@ export async function renderAdmin(root) {
           </article>`).join('') : `<p class="admin-empty">Обращений пока нет. Когда пользователь напишет боту, сообщение появится здесь.</p>`}
       </section>
 
+      <section class="admin-section admin-promos">
+        <div class="admin-section__head"><h2>${icon('star')}Промокоды</h2><span class="admin-count">${activePromos}</span></div>
+        <p class="admin-lead">Уникальные одноразовые коды на подписку. Создайте код, скопируйте и передайте его получателю — активировать его можно в анкете в разделе подписки.</p>
+        <div class="admin-promo-kinds">
+          ${promoKinds.map((kind) => `
+            <button class="admin-btn admin-btn--promo" type="button" data-action="promo-create" data-kind="${esc(kind.id)}" title="${esc(kind.description)}">
+              ${icon('plus')}${esc(kind.label)}
+            </button>`).join('')}
+        </div>
+        <div class="admin-promo-list">
+          ${promos.length ? promos.map(promoCard).join('') : `<p class="admin-empty">Промокодов пока нет. Нажмите кнопку выше, чтобы создать первый.</p>`}
+        </div>
+      </section>
+
       <section class="admin-section admin-telegram">
         <div class="admin-section__head"><h2>${icon('send')}Telegram-бот</h2></div>
         <p class="admin-lead">Привяжите свой Telegram — через бота можно одобрять и снимать анкеты, смотреть статистику и читать обращения пользователей.</p>
@@ -328,6 +369,42 @@ export async function renderAdmin(root) {
         try {
           await api.post(`/api/admin/videos/${encodeURIComponent(button.dataset.id)}/moderation`, { status });
           toast(status === 'approved' ? 'Видео одобрено и опубликовано' : 'Видео отклонено');
+          await load();
+        } catch (error) {
+          handleActionError(error, button);
+        }
+      });
+    });
+    body.querySelectorAll('[data-action="promo-create"]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          const result = await api.post('/api/admin/promo-codes', { kind: button.dataset.kind });
+          toast(`Промокод ${result.promo.code} создан`, 'ok', 3400);
+          await load();
+          body.querySelector('.admin-promos')?.scrollIntoView({ block: 'start' });
+        } catch (error) {
+          handleActionError(error, button);
+        }
+      });
+    });
+    body.querySelectorAll('[data-action="promo-copy"]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(button.dataset.code || '');
+          toast('Промокод скопирован');
+        } catch {
+          toast('Не удалось скопировать — выделите код вручную', 'error');
+        }
+      });
+    });
+    body.querySelectorAll('[data-action="promo-revoke"]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        if (!window.confirm('Отозвать промокод? Он перестанет действовать.')) return;
+        button.disabled = true;
+        try {
+          await api.post(`/api/admin/promo-codes/${encodeURIComponent(button.dataset.id)}/revoke`, {});
+          toast('Промокод отозван');
           await load();
         } catch (error) {
           handleActionError(error, button);

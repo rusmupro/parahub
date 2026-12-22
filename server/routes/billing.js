@@ -5,6 +5,7 @@ import { requireUser, rateLimit } from '../auth.js';
 import { subscriptionView } from '../serialize.js';
 import { hasActiveSubscription } from '../db.js';
 import { referralStats } from '../referrals.js';
+import { redeemPromoCode } from '../promoCodes.js';
 
 export function registerBillingRoutes(router) {
   router.post('/api/billing/checkout', async ({ req, res, user }) => {
@@ -15,6 +16,9 @@ export function registerBillingRoutes(router) {
     if (!plan) throw badRequest('Неизвестный тариф', 'unknown_plan');
 
     const existing = hasActiveSubscription(me.id);
+    if (existing && existing.is_lifetime) {
+      throw new HttpError(409, 'lifetime_active', 'У вас уже PARAHUB FIRST — бессрочная подписка');
+    }
     const startedAt = now();
     // Buying while active stacks the remaining time instead of resetting it.
     const base = existing && existing.expires_at > startedAt ? existing.expires_at : startedAt;
@@ -48,6 +52,9 @@ export function registerBillingRoutes(router) {
     const me = requireUser(user);
     const sub = hasActiveSubscription(me.id);
     if (!sub) throw notFound('Активной подписки нет');
+    if (sub.is_lifetime) {
+      throw new HttpError(400, 'lifetime_not_cancelable', 'PARAHUB FIRST — бессрочная подписка, её нельзя отменить');
+    }
     db.prepare("UPDATE subscriptions SET status = 'canceled' WHERE id = ?").run(sub.id);
     sendJson(res, 200, {
       subscription: subscriptionView({ ...sub, status: 'canceled' }),
@@ -57,6 +64,18 @@ export function registerBillingRoutes(router) {
 
   router.get('/api/billing/plans', async ({ res }) => {
     sendJson(res, 200, { plans: config.monetization.plans, currency: 'RUB' });
+  });
+
+  router.post('/api/billing/promo', async ({ req, res, user }) => {
+    const me = requireUser(user);
+    rateLimit(`promo:${me.id}`, { limit: 12, windowMs: 600_000 });
+    const body = await readJson(req);
+    const result = redeemPromoCode(me.id, body.code);
+    sendJson(res, 200, {
+      subscription: subscriptionView(result.subscription),
+      promo: { code: result.code.code, kind: result.code.kind, label: result.code.label },
+      capabilities: { canMessage: true, canSeeLikes: true },
+    });
   });
 
   router.get('/api/referrals', async ({ res, user }) => {
@@ -80,6 +99,7 @@ export function registerBillingRoutes(router) {
         planId: row.plan_id,
         amount: row.price,
         currency: row.currency,
+        isLifetime: Boolean(row.is_lifetime),
         status: row.status,
         createdAt: row.created_at,
         expiresAt: row.expires_at,

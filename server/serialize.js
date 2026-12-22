@@ -33,8 +33,16 @@ export function publicRules() {
 export function subscriptionView(sub) {
   if (!sub) return null;
   const plan = config.monetization.plans.find((p) => p.id === sub.plan_id) || null;
-  const grantTitles = { welcome: 'Подарок за регистрацию', referral: 'Бонус за друга' };
-  const daysLeft = Math.max(0, Math.ceil((sub.expires_at - Date.now()) / 86_400_000));
+  const grantTitles = {
+    welcome: 'Подарок за регистрацию',
+    referral: 'Бонус за друга',
+    promo_month: '1 месяц по промокоду',
+    promo_quarter: '3 месяца по промокоду',
+    promo_year: '1 год по промокоду',
+    first: 'PARAHUB FIRST',
+  };
+  const lifetime = Boolean(sub.is_lifetime) || sub.plan_id === 'first';
+  const daysLeft = lifetime ? null : Math.max(0, Math.ceil((sub.expires_at - Date.now()) / 86_400_000));
   return {
     id: sub.id,
     planId: sub.plan_id,
@@ -45,7 +53,8 @@ export function subscriptionView(sub) {
     startedAt: sub.started_at,
     expiresAt: sub.expires_at,
     daysLeft,
-    active: sub.status === 'active' && sub.expires_at > Date.now(),
+    lifetime,
+    active: sub.status === 'active' && (lifetime || sub.expires_at > Date.now()),
   };
 }
 

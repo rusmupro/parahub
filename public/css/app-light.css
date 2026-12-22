@@ -4360,6 +4360,85 @@ html.is-telegram .tabbar {
   font-size: 11px;
 }
 
+.admin-promo-kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.admin-btn--promo {
+  justify-content: flex-start;
+  min-height: 40px;
+  padding: 9px 10px;
+  text-align: left;
+}
+
+.admin-promo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 9px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper-hi);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.admin-promo__main {
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-promo__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.admin-promo__top b {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.admin-promo__code {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 3px 6px;
+  border: 1.5px dashed var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.admin-promo__actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.admin-status--promo-active {
+  background: #def7f0;
+}
+
+.admin-status--promo-used {
+  background: var(--paper);
+}
+
+.admin-status--promo-revoked {
+  background: #ffe1d9;
+}
+
 .admin-link-button {
   margin-top: 10px;
 }

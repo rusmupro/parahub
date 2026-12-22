@@ -25,6 +25,7 @@ import {
   supportMessages,
   linkedTelegramAdmins,
 } from '../adminData.js';
+import { PROMO_KINDS, createPromoCode, listPromoCodes, revokePromoCode } from '../promoCodes.js';
 
 function botUsername() {
   return process.env.TELEGRAM_BOT_USERNAME || 'parahub_app';
@@ -80,6 +81,8 @@ export function registerAdminRoutes(router) {
       recent,
       pendingVideos: moderationVideos('pending', 30, 'ASC'),
       recentVideos: recentVideos(30),
+      promos: listPromoCodes(100),
+      promoKinds: Object.values(PROMO_KINDS).map(({ id, label, description }) => ({ id, label, description })),
       feedback,
       telegram: {
         botUsername: botUsername(),
@@ -169,5 +172,18 @@ export function registerAdminRoutes(router) {
       if (!exists) throw notFound('Сообщение не найдено');
     }
     sendJson(res, 200, { ok: true });
+  });
+
+  router.post('/api/admin/promo-codes', async ({ req, res, user }) => {
+    const { admin } = requireAdminUnlocked(req, user);
+    const body = await readJson(req);
+    const promo = createPromoCode(body.kind, admin.id);
+    sendJson(res, 201, { promo });
+  });
+
+  router.post('/api/admin/promo-codes/:id/revoke', async ({ req, res, params, user }) => {
+    const { admin } = requireAdminUnlocked(req, user);
+    const promo = revokePromoCode(params.id, admin.id);
+    sendJson(res, 200, { promo });
   });
 }

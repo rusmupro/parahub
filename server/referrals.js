@@ -10,9 +10,15 @@ const DAY_MS = 86_400_000;
  */
 export function grantDays(userId, days, { planId = 'week', provider = 'referral', price = 0 } = {}) {
   const at = now();
+  const lifetime = db
+    .prepare(
+      "SELECT * FROM subscriptions WHERE user_id = ? AND status IN ('active','canceled') AND is_lifetime = 1 ORDER BY created_at DESC LIMIT 1",
+    )
+    .get(userId);
+  if (lifetime) return lifetime;
   const active = db
     .prepare(
-      "SELECT * FROM subscriptions WHERE user_id = ? AND status IN ('active','canceled') AND expires_at > ? ORDER BY expires_at DESC LIMIT 1",
+      "SELECT * FROM subscriptions WHERE user_id = ? AND status IN ('active','canceled') AND is_lifetime = 0 AND expires_at > ? ORDER BY expires_at DESC LIMIT 1",
     )
     .get(userId, at);
 

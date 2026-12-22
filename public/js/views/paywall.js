@@ -76,6 +76,7 @@ export function openPaywall({ reason = 'messages', onSuccess = null } = {}) {
         <button class="btn" data-action="pay" type="button">
           ${icon('lock')} Оплатить <span data-role="amount"></span>
         </button>
+        <button class="link" data-action="promo" type="button" style="display:block;margin:10px auto 0">У меня есть промокод</button>
         <p class="paywall-note">Демо-режим: платёж имитируется, деньги не списываются. Подписку можно отменить в профиле.</p>
         <p class="paywall-note">
           Нажимая «Оплатить», вы принимаете <a href="/legal/offer" target="_blank" rel="noopener">Пользовательское соглашение (публичную оферту)</a>.
@@ -105,6 +106,11 @@ export function openPaywall({ reason = 'messages', onSuccess = null } = {}) {
   planNodes.forEach((planNode) => planNode.addEventListener('click', () => selectPlan(planNode.dataset.plan)));
   if (selectedId) selectPlan(selectedId);
 
+  node.querySelector('[data-action="promo"]').addEventListener('click', () => {
+    closeSheet();
+    openPromoCode({ onSuccess });
+  });
+
   payBtn.addEventListener('click', async () => {
     if (busy || !selectedId) return;
     busy = true;
@@ -125,6 +131,87 @@ export function openPaywall({ reason = 'messages', onSuccess = null } = {}) {
       selectPlan(selectedId);
       toast(error.message || 'Не удалось оплатить', 'error');
     }
+  });
+}
+
+export function openPromoCode({ onSuccess = null } = {}) {
+  let busy = false;
+  const node = el(`
+    <section class="sheet sheet--promo">
+      <div class="sheet__handle"></div>
+      <header class="sheet__head">
+        <h2 class="sheet__title">${icon('star')} Промокод</h2>
+        <p class="sheet__sub">Введите уникальный код на подписку PARAHUB+.</p>
+      </header>
+      <div class="sheet__body">
+        <form data-role="promo-form">
+          <label class="field">
+            <span>Код</span>
+            <input class="input" name="code" placeholder="PH-1M-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" required />
+          </label>
+          <div class="form-error" data-role="error" hidden></div>
+          <button class="btn" type="submit">${icon('sparkles')} Активировать</button>
+        </form>
+        <p class="paywall-note">Один код действует один раз. Срок подписки складывается с уже оставшимися днями.</p>
+      </div>
+    </section>`);
+  openSheet(node);
+  const form = node.querySelector('[data-role="promo-form"]');
+  const input = form.querySelector('input[name="code"]');
+  const errorNode = form.querySelector('[data-role="error"]');
+  const submit = form.querySelector('button[type="submit"]');
+  input.addEventListener('input', () => {
+    errorNode.hidden = true;
+  });
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    const code = input.value.trim();
+    if (!code) {
+      errorNode.textContent = 'Введите промокод';
+      errorNode.hidden = false;
+      input.focus();
+      return;
+    }
+    busy = true;
+    submit.disabled = true;
+    errorNode.hidden = true;
+    try {
+      const result = await api.post('/api/billing/promo', { code });
+      await refreshMe();
+      showPromoSuccess(node, result, onSuccess);
+    } catch (error) {
+      busy = false;
+      submit.disabled = false;
+      errorNode.textContent = error.message || 'Не удалось активировать промокод';
+      errorNode.hidden = false;
+    }
+  });
+}
+
+function showPromoSuccess(node, result, onSuccess) {
+  const sub = result.subscription;
+  const until = sub.lifetime
+    ? 'бессрочно'
+    : new Date(sub.expiresAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+  node.innerHTML = `
+    <div class="sheet__handle"></div>
+    <div class="sheet__body">
+      <div class="paywall-done">
+        <span class="paywall-done__check">${icon('check')}</span>
+        <h2 class="sheet__title" style="margin-top:6px">Промокод активирован</h2>
+        <p class="sheet__sub" style="margin:0">
+          ${esc(sub.planTitle)} · ${sub.lifetime ? 'бессрочно' : `до ${esc(until)}`}
+        </p>
+        <p class="form-note">Код ${esc(result.promo?.code || '')}</p>
+        <button class="btn" data-action="done" type="button">${icon('crown')} Готово</button>
+      </div>
+    </div>`;
+  node.querySelector('[data-action="done"]').addEventListener('click', () => {
+    closeSheet();
+    toast(sub.lifetime ? 'PARAHUB FIRST активирован' : 'Подписка активирована', 'ok');
+    rerender();
+    onSuccess?.();
   });
 }
 

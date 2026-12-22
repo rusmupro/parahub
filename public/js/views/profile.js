@@ -14,7 +14,7 @@ import {
   toast,
 } from '../ui.js';
 import { openAuth } from './auth.js';
-import { openPaywall } from './paywall.js';
+import { openPaywall, openPromoCode } from './paywall.js';
 import { showIntro } from './intro.js';
 import { openShareSheet } from '../share.js';
 
@@ -162,6 +162,9 @@ export async function renderMe(root) {
 
   root.querySelectorAll('[data-action="paywall"], [data-action="extend"]').forEach((button) =>
     button.addEventListener('click', () => openPaywall({ reason: 'messages', onSuccess: () => renderMe(root) })),
+  );
+  root.querySelector('[data-action="promo"]')?.addEventListener('click', () =>
+    openPromoCode({ onSuccess: () => renderMe(root) }),
   );
 
   root.querySelector('[data-action="cancel-sub"]')?.addEventListener('click', async (event) => {
@@ -452,22 +455,24 @@ function subscriptionCard(sub) {
   const monthPlan = store.plans.find((plan) => plan.id === 'month') || store.plans[0];
   const monthPrice = fmtPrice(monthPlan?.price || 899);
   if (sub?.active) {
+    const lifetime = Boolean(sub.lifetime);
     const until = new Date(sub.expiresAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
     return `
       <div class="sub-card">
         <div class="sub-card__row">
           <span class="sub-card__icon">${icon('crown')}</span>
           <div>
-            <div class="sub-card__title">PARAHUB+ · ${esc(sub.planTitle)}</div>
-            <div class="sub-card__meta">Активен до ${esc(until)} · осталось ${sub.daysLeft} дн.</div>
+            <div class="sub-card__title">${lifetime ? 'PARAHUB FIRST · бессрочно' : `PARAHUB+ · ${esc(sub.planTitle)}`}</div>
+            <div class="sub-card__meta">${lifetime ? 'Бессрочная подписка · без даты окончания' : `Активен до ${esc(until)} · осталось ${sub.daysLeft} дн.`}</div>
           </div>
         </div>
         <ul class="benefit-list">
           <li>${icon('check')} Сообщения без ограничений</li>
           <li>${icon('check')} Видно, кто вас лайкнул</li>
         </ul>
-        <button class="btn" type="button" data-action="extend">${icon('plus')} Продлить · ${monthPrice}</button>
-        <button class="link" type="button" data-action="cancel-sub" style="display:block;margin:10px auto 0;font-size:12px">Отменить подписку</button>
+        ${lifetime ? '' : `<button class="btn" type="button" data-action="extend">${icon('plus')} Продлить · ${monthPrice}</button>`}
+        ${lifetime ? '' : `<button class="link" type="button" data-action="promo" style="display:block;margin:10px auto 0;font-size:12px">У меня есть промокод</button>`}
+        ${lifetime ? '' : `<button class="link" type="button" data-action="cancel-sub" style="display:block;margin:10px auto 0;font-size:12px">Отменить подписку</button>`}
       </div>`;
   }
   return `
@@ -485,6 +490,7 @@ function subscriptionCard(sub) {
         <li>${icon('check')} Приоритет в ленте и бейдж</li>
       </ul>
       <button class="btn" type="button" data-action="paywall">${icon('lock')} Открыть сообщения</button>
+      <button class="link" type="button" data-action="promo" style="display:block;margin:10px auto 0;font-size:12px">У меня есть промокод</button>
     </div>`;
 }
 

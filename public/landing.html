@@ -58,6 +58,7 @@
           <a href="#manifest">Манифест</a>
           <a href="#rules">Правила</a>
           <a href="#how">Как это работает</a>
+          <a href="#messages">Сообщения</a>
           <a href="#film">Ролик</a>
           <a href="#live">Видео</a>
         </nav>
@@ -250,10 +251,93 @@
         </div>
       </section>
 
+      <!-- PAID MESSAGES -->
+      <section class="messages" id="messages" aria-labelledby="messages-title">
+        <div class="wrap messages__grid">
+          <div class="messages__copy">
+            <div class="label reveal"><span>04</span> сообщения</div>
+            <span class="messages__kicker reveal">PARAHUB+ · платная версия</span>
+            <h2 class="messages__title reveal" id="messages-title">
+              Не только текст.<br /><span class="serif">Голос и видео.</span>
+            </h2>
+            <p class="messages__lead reveal">
+              В PARAHUB+ переписка становится ближе: запишите голосовое или видео-кружок прямо в чате — до 1 минуты.
+              Без ссылок, файлов и лишних приложений.
+            </p>
+            <div class="messages__features">
+              <article class="messages__feature reveal">
+                <span class="messages__icon" data-icon="mic" aria-hidden="true"></span>
+                <div>
+                  <h3>Голосовое сообщение</h3>
+                  <p>Скажите голосом то, что не хочется набирать буквами. До 60 секунд, с волной и таймером.</p>
+                </div>
+              </article>
+              <article class="messages__feature reveal" style="--d: 90ms">
+                <span class="messages__icon" data-icon="camera" aria-hidden="true"></span>
+                <div>
+                  <h3>Видео-кружок</h3>
+                  <p>Круглое видео с камеры. Улыбка, взгляд и интонация — так, как в жизни.</p>
+                </div>
+              </article>
+            </div>
+            <p class="messages__paid reveal">
+              Голос и видео входят в <b>PARAHUB+</b>. Смотреть и лайкать можно бесплатно, а новым аккаунтам мы дарим
+              <b>7 дней</b>, чтобы попробовать всё.
+            </p>
+            <div class="messages__actions reveal">
+              <a class="btn messages__btn" href="/app?auth=register">Попробовать PARAHUB+ <span class="btn__arrow" aria-hidden="true">→</span></a>
+            </div>
+          </div>
+
+          <div class="messages__stage reveal" style="--d: 130ms" aria-hidden="true">
+            <span class="messages__sticker">до 1 минуты</span>
+            <div class="msgdemo">
+              <div class="msgdemo__top">
+                <span class="msgdemo__avatar">А</span>
+                <span class="msgdemo__who"><b>Алиса, 24</b><span>видео и голос в чате</span></span>
+                <span class="msgdemo__paid">PARAHUB+</span>
+              </div>
+              <div class="msgdemo__screen">
+                <span class="msgdemo__day">сегодня</span>
+                <div class="msgdemo__bubble msgdemo__bubble--voice">
+                  <span class="msgdemo__play" data-icon="play"></span>
+                  <span class="messages-wave">
+                    <i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i><i style="--i:6"></i><i style="--i:7"></i><i style="--i:8"></i><i style="--i:9"></i><i style="--i:10"></i><i style="--i:11"></i><i style="--i:12"></i><i style="--i:13"></i><i style="--i:14"></i><i style="--i:15"></i><i style="--i:16"></i><i style="--i:17"></i><i style="--i:18"></i><i style="--i:19"></i><i style="--i:20"></i><i style="--i:21"></i><i style="--i:22"></i><i style="--i:23"></i>
+                  </span>
+                  <span class="msgdemo__voice-meta"><b>0:07</b><i></i></span>
+                </div>
+                <div class="msgdemo__circle-wrap">
+                  <span class="msgdemo__circle">
+                    <video
+                      src="/landing/messages-circle.mp4"
+                      poster="/landing/messages-circle.jpg"
+                      muted
+                      autoplay
+                      loop
+                      playsinline
+                      preload="metadata"
+                    ></video>
+                    <span class="msgdemo__circle-play" data-icon="play"></span>
+                    <span class="msgdemo__circle-dur">0:03</span>
+                  </span>
+                  <span class="msgdemo__tag">видео-кружок</span>
+                </div>
+              </div>
+              <div class="msgdemo__composer">
+                <span class="msgdemo__tool msgdemo__tool--mic" data-icon="mic"></span>
+                <span class="msgdemo__field">Сообщение…</span>
+                <span class="msgdemo__tool msgdemo__tool--camera" data-icon="camera"></span>
+                <span class="msgdemo__tool msgdemo__send" data-icon="send"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- FILM -->
       <section class="film wrap" id="film" aria-labelledby="film-title">
         <div class="film__copy">
-          <div class="label reveal"><span>04</span> ролик</div>
+          <div class="label reveal"><span>05</span> ролик</div>
           <h2 class="film__title reveal" id="film-title">Мы же ещё<br /><span class="serif">настоящие?</span></h2>
           <p class="reveal">Короткий ролик о том, что в мире ИИ и подделок остаётся настоящим. И о том, ради чего появился PARAHUB.</p>
           <div class="film__actions reveal">
@@ -280,7 +364,7 @@
       <!-- VIDEO WALL -->
       <section class="livewall" id="live" aria-labelledby="livewall-title">
         <div class="wrap">
-          <div class="label reveal"><span>05</span> живые кадры</div>
+          <div class="label reveal"><span>06</span> живые кадры</div>
           <div class="livewall__head">
             <h2 class="livewall__title reveal" id="livewall-title">В ленте — не картинки.<br /><span class="serif">Живые люди.</span></h2>
             <p class="livewall__note reveal">Восемь видео из ленты PARAHUB. С камеры, без монтажа, до 10 секунд — как есть.</p>
@@ -329,7 +413,7 @@
       <section class="final" aria-labelledby="final-title">
         <img class="final__mark" src="/img/logo-mark.svg" alt="" aria-hidden="true" />
         <div class="wrap final__in">
-          <div class="label label--ink reveal"><span>06</span> твой ход</div>
+          <div class="label label--ink reveal"><span>07</span> твой ход</div>
           <h2 id="final-title" class="final__title reveal">Покажи себя.<br /><span class="serif">Остальное найдётся.</span></h2>
           <p class="final__text reveal">Первая видео-визитка займёт всего 10 секунд. Смотреть и лайкать — бесплатно. Новым аккаунтам — 7 дней PARAHUB+ в подарок.</p>
           <p class="final__bubble reveal" aria-hidden="true">увидимся в кадре!</p>

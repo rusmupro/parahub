@@ -52,6 +52,7 @@ export async function renderFeed(root) {
     hintLifeTimer: 0,
     autoCollapseTimer: 0,
     foldHintTimer: 0,
+    hintCard: null,
     soundBlocked: false,
     ignoreTapUntil: 0,
   };
@@ -76,6 +77,7 @@ export async function renderFeed(root) {
     state.done = false;
     state.failed = false;
     state.active = null;
+    state.hintCard = null;
     clearTimeout(state.hintTimer);
     clearTimeout(state.autoCollapseTimer);
     clearTimeout(state.foldHintTimer);
@@ -490,7 +492,8 @@ export async function renderFeed(root) {
     }
     setInfoCollapsed(card, false);
     syncDock(card);
-    showRailHints(card);
+    if (card === state.hintCard) showRailHints(card);
+    else card.classList.add('is-hints-hidden');
     scheduleAutoCollapse(card);
     reportView(card);
   }
@@ -525,6 +528,7 @@ export async function renderFeed(root) {
 
   function addCard(item) {
     const node = cardFor(item);
+    if (!state.hintCard) state.hintCard = node;
     scroll.append(node);
     syncDock(node);
     infoResize?.observe(node.querySelector('.card__info'));

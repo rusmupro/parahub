@@ -36,12 +36,14 @@ function check(name, condition, detail = '') {
 class Client {
   constructor(label) {
     this.label = label;
-    this.cookie = '';
+    this.cookies = new Map();
   }
 
   async request(method, url, body, extraHeaders = {}) {
     const headers = { ...extraHeaders };
-    if (this.cookie) headers.cookie = this.cookie;
+    if (this.cookies.size) {
+      headers.cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+    }
     if (body !== undefined && !(body instanceof Buffer)) headers['content-type'] = 'application/json';
     const response = await fetch(BASE + url, {
       method,
@@ -49,7 +51,14 @@ class Client {
       body: body === undefined ? undefined : body instanceof Buffer ? body : JSON.stringify(body),
     });
     const setCookies = response.headers.getSetCookie?.() || [];
-    if (setCookies.length) this.cookie = setCookies[0].split(';')[0];
+    for (const setCookie of setCookies) {
+      const pair = setCookie.split(';')[0];
+      const index = pair.indexOf('=');
+      if (index < 1) continue;
+      const name = pair.slice(0, index);
+      if (/;\s*max-age=0\b/i.test(setCookie)) this.cookies.delete(name);
+      else this.cookies.set(name, pair.slice(index + 1));
+    }
     const text = await response.text();
     let data = text;
     try {
@@ -708,12 +717,31 @@ async function main() {
     const supportId = Number(supportInsert.lastInsertRowid);
     adminDb.close();
 
+    const adminLocked = await alice.get('/api/admin/overview');
+    check(
+      'обычная сессия владельца без подтверждения паролем закрыта (403 admin_locked)',
+      adminLocked.status === 403 && adminLocked.data.error === 'admin_locked',
+      `${adminLocked.status}/${adminLocked.data.error}`,
+    );
+    const badUnlock = await alice.post('/api/admin/unlock', { password: 'wrong-password' });
+    const unlock = await alice.post('/api/admin/unlock', { password: registration(1).password });
+    check(
+      'повторный пароль открывает админку на ограниченный срок',
+      badUnlock.status === 401 &&
+        badUnlock.data.error === 'invalid_password' &&
+        unlock.status === 200 &&
+        unlock.data.adminExpiresAt > Date.now() &&
+        unlock.data.adminExpiresAt <= Date.now() + 30 * 60_000,
+      `${badUnlock.status}/${unlock.status}`,
+    );
+
     const adminOverview = await alice.get('/api/admin/overview');
     check(
       'владелец получает админскую сводку со статистикой',
       adminOverview.status === 200 &&
         adminOverview.data.stats?.users?.pending >= 1 &&
-        adminOverview.data.pending?.some((profile) => profile.id === modId),
+        adminOverview.data.pending?.some((profile) => profile.id === modId) &&
+        adminOverview.data.admin?.ttlSeconds === 1800,
       JSON.stringify(adminOverview.data).slice(0, 220),
     );
     check(
@@ -726,14 +754,19 @@ async function main() {
       email: registration(1).email,
       password: 'wrong-password',
     });
-    const adminLogin = await new Client('admin-login').post('/api/admin/login', {
+    const adminLoginClient = new Client('admin-login');
+    const adminLogin = await adminLoginClient.post('/api/admin/login', {
       email: registration(1).email,
       password: registration(1).password,
     });
+    const adminLoginOverview = await adminLoginClient.get('/api/admin/overview');
     check(
-      'отдельный вход админа проверяет пароль и роль',
-      adminBadLogin.status === 401 && adminLogin.status === 200 && adminLogin.data.user?.isAdmin === true,
-      `${adminBadLogin.status}/${adminLogin.status}`,
+      'отдельный вход админа проверяет пароль, роль и сразу открывает админку',
+      adminBadLogin.status === 401 &&
+        adminLogin.status === 200 &&
+        adminLogin.data.user?.isAdmin === true &&
+        adminLoginOverview.status === 200,
+      `${adminBadLogin.status}/${adminLogin.status}/${adminLoginOverview.status}`,
     );
 
     const modForbidden = await bob.post(`/api/admin/users/${modId}/moderation`, { status: 'approved' });
@@ -771,6 +804,17 @@ async function main() {
       'обращение отмечается прочитанным',
       supportRead.status === 200 &&
         overviewAfterRead.data.feedback?.find((item) => item.id === supportId)?.readAt,
+    );
+
+    const lock = await alice.post('/api/admin/lock', {});
+    const afterLock = await alice.get('/api/admin/overview');
+    check(
+      '«Выйти из админки» закрывает админ-сессию, но не обычную сессию владельца',
+      lock.status === 200 &&
+        afterLock.status === 403 &&
+        afterLock.data.error === 'admin_locked' &&
+        (await alice.get('/api/auth/me')).data.user?.id === aliceId,
+      `${lock.status}/${afterLock.status}/${afterLock.data.error}`,
     );
   } finally {
     server.kill();

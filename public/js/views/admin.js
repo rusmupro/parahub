@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { esc, icon, toast } from '../ui.js';
-import { store, refreshMe, resetStore } from '../store.js';
+import { store, refreshMe } from '../store.js';
 import { navigate } from '../router.js';
 
 const STATUS_LABEL = { pending: 'На проверке', approved: 'Опубликована', rejected: 'Отклонена' };
@@ -129,6 +129,43 @@ export async function renderAdmin(root) {
     body.querySelector('[data-action="admin-retry"]').addEventListener('click', () => load(true));
   }
 
+  function renderUnlock(notice = '') {
+    const email = store.me?.email ? ` как ${esc(store.me.email)}` : '';
+    body.innerHTML = `
+      <div class="admin-login">
+        <img src="/img/logo.svg" alt="PARAHUB" width="86" height="86" />
+        <h1>Подтвердите вход</h1>
+        <p class="admin-lead">Вы уже вошли${email}. Введите пароль владельца, чтобы открыть админку на 30 минут.</p>
+        ${notice ? `<div class="admin-notice admin-notice--error">${esc(notice)}</div>` : ''}
+        <form class="admin-login__form" data-role="admin-unlock-form">
+          <label class="field"><span>Пароль владельца</span><input class="input" type="password" name="password" autocomplete="current-password" required autofocus /></label>
+          <div class="form-error" data-role="error" hidden></div>
+          <button class="btn" type="submit">Открыть админку</button>
+        </form>
+        <button class="link" type="button" data-action="admin-back">← Вернуться в приложение</button>
+        <p class="form-note">Пароль спрашивается заново для каждого входа в админку и действует 30 минут.</p>
+      </div>`;
+    bindBack();
+    body.querySelector('form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const errorEl = form.querySelector('[data-role="error"]');
+      errorEl.hidden = true;
+      const button = form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      try {
+        await api.post('/api/admin/unlock', {
+          password: String(new FormData(form).get('password') || ''),
+        });
+        if (alive) await load();
+      } catch (error) {
+        errorEl.textContent = inlineError(error);
+        errorEl.hidden = false;
+        button.disabled = false;
+      }
+    });
+  }
+
   function renderDashboard(data) {
     const s = data.stats;
     const telegram = data.telegram || {};
@@ -142,10 +179,11 @@ export async function renderAdmin(root) {
           <p class="admin-kicker">PARAHUB · панель владельца</p>
           <h1>Админка</h1>
           <p class="admin-lead">Здесь можно одобрять анкеты и смотреть, что происходит в приложении.</p>
+          ${data.admin?.expiresAt ? `<p class="admin-session">Доступ владельца подтверждён до ${esc(when(data.admin.expiresAt))}</p>` : ''}
         </div>
         <div class="admin-title__actions">
           <button class="admin-btn" type="button" data-action="admin-refresh">${icon('refresh')}Обновить</button>
-          <button class="admin-btn" type="button" data-action="admin-logout">${icon('logout')}Выйти</button>
+          <button class="admin-btn" type="button" data-action="admin-logout">${icon('logout')}Закрыть админку</button>
         </div>
       </div>
 
@@ -208,10 +246,20 @@ export async function renderAdmin(root) {
 
     if (link) showTelegramLink(link);
 
+    const handleActionError = (error, button = null) => {
+      if (error.code === 'admin_locked') {
+        toast('Доступ к админке истёк — подтвердите пароль заново', 'error');
+        load();
+        return;
+      }
+      if (button) button.disabled = false;
+      toast(inlineError(error), 'error');
+    };
+
     body.querySelector('[data-action="admin-refresh"]')?.addEventListener('click', () => load(true));
     body.querySelector('[data-action="admin-logout"]')?.addEventListener('click', async () => {
-      await api.post('/api/auth/logout', {}).catch(() => {});
-      resetStore();
+      await api.post('/api/admin/lock', {}).catch(() => {});
+      toast('Админка закрыта — в следующий раз спросим пароль');
       if (alive) navigate('/feed');
     });
     body.querySelectorAll('[data-action="moderation"]').forEach((button) => {
@@ -225,8 +273,7 @@ export async function renderAdmin(root) {
           toast(status === 'approved' ? 'Анкета одобрена' : 'Анкета снята с публикации');
           await load();
         } catch (error) {
-          button.disabled = false;
-          toast(inlineError(error), 'error');
+          handleActionError(error, button);
         }
       });
     });
@@ -237,8 +284,7 @@ export async function renderAdmin(root) {
           await api.post(`/api/admin/feedback/${encodeURIComponent(button.dataset.id)}/read`, {});
           await load();
         } catch (error) {
-          button.disabled = false;
-          toast(inlineError(error), 'error');
+          handleActionError(error, button);
         }
       });
     });
@@ -249,7 +295,7 @@ export async function renderAdmin(root) {
         link = await api.post('/api/admin/telegram/link-code', {});
         showTelegramLink(link);
       } catch (error) {
-        toast(inlineError(error), 'error');
+        handleActionError(error, button);
       } finally {
         button.disabled = false;
       }
@@ -263,8 +309,7 @@ export async function renderAdmin(root) {
           link = null;
           await load();
         } catch (error) {
-          button.disabled = false;
-          toast(inlineError(error), 'error');
+          handleActionError(error, button);
         }
       });
     });
@@ -300,8 +345,12 @@ export async function renderAdmin(root) {
       renderDashboard(data);
     } catch (error) {
       if (!alive) return;
-      if (error.status === 401 || error.status === 403 || error.code === 'admin_only') {
-        renderLogin(error.status === 403 ? inlineError(error) : '');
+      if (error.code === 'admin_locked') {
+        renderUnlock();
+      } else if (error.status === 401) {
+        renderLogin('');
+      } else if (error.status === 403 || error.code === 'admin_only') {
+        renderLogin(inlineError(error));
       } else {
         renderError(error);
       }

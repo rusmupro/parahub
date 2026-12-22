@@ -14,6 +14,7 @@ import { meView, publicRules } from '../serialize.js';
 import { findOrCreateExternalUser } from '../socialUsers.js';
 import { verifyTelegramInitData } from '../telegramAuth.js';
 import { legalMeta, legalStatus, legalConsentGiven, recordLegalAcceptance } from '../legal.js';
+import { clearAdminSession } from '../adminAuth.js';
 
 export function registerAuthRoutes(router) {
   router.post('/api/auth/register', async ({ req, res, ip }) => {
@@ -98,6 +99,7 @@ export function registerAuthRoutes(router) {
 
   router.post('/api/auth/logout', async ({ req, res }) => {
     destroySession(req, res);
+    clearAdminSession(req, res);
     sendJson(res, 200, { ok: true });
   });
 

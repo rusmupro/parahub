@@ -3997,6 +3997,14 @@ html.is-telegram .tabbar {
   line-height: 1.45;
 }
 
+.admin-session {
+  margin: -6px 0 0;
+  color: var(--accent-2);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
 .admin-title__actions {
   display: flex;
   flex-wrap: wrap;

@@ -9,6 +9,12 @@ import {
   HttpError,
 } from '../http.js';
 import { requireAdmin, verifyPassword, createSession, validators, rateLimit } from '../auth.js';
+import {
+  requireAdminUnlocked,
+  createAdminSession,
+  clearAdminSession,
+  ADMIN_SESSION_TTL_MS,
+} from '../adminAuth.js';
 import { meView } from '../serialize.js';
 import {
   adminStats,
@@ -35,17 +41,38 @@ export function registerAdminRoutes(router) {
     if (!user.is_admin) throw forbidden('У этого аккаунта нет доступа к админке PARAHUB');
     db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(now(), user.id);
     createSession(res, user.id, req.headers['user-agent']);
-    sendJson(res, 200, meView(user));
+    const adminExpiresAt = createAdminSession(res, user.id);
+    sendJson(res, 200, { ...meView(user), adminExpiresAt });
   });
 
-  router.get('/api/admin/overview', async ({ res, user }) => {
-    requireAdmin(user);
+  // An already authenticated admin still has to re-enter the password to
+  // unlock /admin. The ordinary 30-day app session does not grant admin API.
+  router.post('/api/admin/unlock', async ({ req, res, ip, user }) => {
+    const admin = requireAdmin(user);
+    rateLimit(`admin-unlock:${ip}:${admin.id}`, { limit: 8, windowMs: 10 * 60_000 });
+    const body = await readJson(req);
+    const password = String(body.password || '');
+    if (!verifyPassword(password, admin.password_hash)) {
+      throw new HttpError(401, 'invalid_password', 'Неверный пароль владельца');
+    }
+    const adminExpiresAt = createAdminSession(res, admin.id);
+    sendJson(res, 200, { ok: true, adminExpiresAt });
+  });
+
+  router.post('/api/admin/lock', async ({ req, res }) => {
+    clearAdminSession(req, res);
+    sendJson(res, 200, { ok: true });
+  });
+
+  router.get('/api/admin/overview', async ({ req, res, user }) => {
+    const guard = requireAdminUnlocked(req, user);
     const stats = adminStats();
     const pending = moderationProfiles('pending', 30, 'ASC');
     const recent = recentProfiles(40);
     const feedback = supportMessages(30);
     const linked = linkedTelegramAdmins();
     sendJson(res, 200, {
+      admin: { expiresAt: guard.adminExpiresAt, ttlSeconds: ADMIN_SESSION_TTL_MS / 1000 },
       stats,
       pending,
       recent,
@@ -58,7 +85,7 @@ export function registerAdminRoutes(router) {
   });
 
   router.post('/api/admin/users/:id/moderation', async ({ req, res, params, user }) => {
-    const admin = requireAdmin(user);
+    const { admin } = requireAdminUnlocked(req, user);
     const body = await readJson(req);
     const status = String(body.status || '');
     if (!['pending', 'approved', 'rejected'].includes(status)) {
@@ -76,8 +103,8 @@ export function registerAdminRoutes(router) {
     sendJson(res, 200, { ok: true, id: target.id, moderationStatus: status });
   });
 
-  router.post('/api/admin/telegram/link-code', async ({ res, user }) => {
-    const admin = requireAdmin(user);
+  router.post('/api/admin/telegram/link-code', async ({ req, res, user }) => {
+    const { admin } = requireAdminUnlocked(req, user);
     const at = now();
     const code = randomBytes(6).toString('hex').toUpperCase();
     const expiresAt = at + 15 * 60_000;
@@ -98,7 +125,7 @@ export function registerAdminRoutes(router) {
   });
 
   router.post('/api/admin/telegram/unlink', async ({ req, res, user }) => {
-    const admin = requireAdmin(user);
+    const { admin } = requireAdminUnlocked(req, user);
     const body = await readJson(req);
     const telegramId = String(body.telegramId || '');
     if (!telegramId) throw badRequest('Не указан Telegram');
@@ -107,8 +134,8 @@ export function registerAdminRoutes(router) {
     sendJson(res, 200, { ok: true });
   });
 
-  router.post('/api/admin/feedback/:id/read', async ({ res, params, user }) => {
-    requireAdmin(user);
+  router.post('/api/admin/feedback/:id/read', async ({ req, res, params, user }) => {
+    requireAdminUnlocked(req, user);
     const result = db.prepare('UPDATE support_messages SET read_at = ? WHERE id = ? AND read_at IS NULL').run(
       now(),
       Number(params.id),

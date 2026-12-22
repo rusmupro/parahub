@@ -21,6 +21,95 @@ function when(ts) {
   }
 }
 
+function base64urlToBytes(value) {
+  const padded = String(value || '')
+    .replace(/-/g, '+')
+    .replace(/_/g, '/')
+    .padEnd(Math.ceil(String(value || '').length / 4) * 4, '=');
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function bytesToBase64url(value) {
+  const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function passkeySupported() {
+  return Boolean(window.PublicKeyCredential && navigator.credentials?.get && navigator.credentials?.create);
+}
+
+function prepareCreationOptions(options) {
+  return {
+    ...options,
+    challenge: base64urlToBytes(options.challenge),
+    user: { ...options.user, id: base64urlToBytes(options.user.id) },
+    excludeCredentials: (options.excludeCredentials || []).map((item) => ({
+      ...item,
+      id: base64urlToBytes(item.id),
+    })),
+  };
+}
+
+function prepareRequestOptions(options) {
+  return {
+    ...options,
+    challenge: base64urlToBytes(options.challenge),
+    allowCredentials: (options.allowCredentials || []).map((item) => ({
+      ...item,
+      id: base64urlToBytes(item.id),
+    })),
+  };
+}
+
+function passkeyCredentialJson(credential, kind) {
+  const response = {
+    clientDataJSON: bytesToBase64url(credential.response.clientDataJSON),
+  };
+  if (kind === 'create') {
+    response.attestationObject = bytesToBase64url(credential.response.attestationObject);
+    response.transports = credential.response.getTransports?.() || [];
+  } else {
+    response.authenticatorData = bytesToBase64url(credential.response.authenticatorData);
+    response.signature = bytesToBase64url(credential.response.signature);
+    if (credential.response.userHandle) {
+      response.userHandle = bytesToBase64url(credential.response.userHandle);
+    }
+  }
+  return {
+    id: credential.id,
+    rawId: bytesToBase64url(credential.rawId),
+    type: credential.type,
+    response,
+  };
+}
+
+function passkeyErrorMessage(error) {
+  if (error?.name === 'NotAllowedError') {
+    return 'Passkey не подтверждён или отменён. Попробуйте ещё раз или войдите по паролю.';
+  }
+  if (error?.name === 'InvalidStateError') return 'Этот passkey уже добавлен на устройстве.';
+  if (error?.name === 'SecurityError') return 'Откройте админку по адресу https://parahub.ru — passkey работает только на защищённом адресе.';
+  if (error?.name === 'NotSupportedError') return 'На этом устройстве passkey недоступен.';
+  return error?.message || 'Не удалось использовать passkey';
+}
+
+function passkeyDeviceName() {
+  const ua = navigator.userAgent || '';
+  if (/iPhone/i.test(ua)) return 'iPhone';
+  if (/iPad/i.test(ua)) return 'iPad';
+  if (/Android/i.test(ua)) return 'Android';
+  if (/Macintosh/i.test(ua)) return 'Mac';
+  if (/Windows/i.test(ua)) return 'Windows';
+  return 'Это устройство';
+}
+
 function statCard(label, value, note = '', accent = '') {
   return `<div class="admin-stat ${accent}"><b>${esc(value)}</b><span>${esc(label)}</span>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
 }
@@ -127,6 +216,70 @@ export async function renderAdmin(root) {
     });
   }
 
+  function bindPasskeyLogin(button) {
+    if (!button) return;
+    if (!passkeySupported()) {
+      button.hidden = false;
+      button.disabled = true;
+      button.textContent = 'Passkey не поддерживается этим браузером';
+      return;
+    }
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      if (button.disabled) return;
+      const original = button.innerHTML;
+      button.disabled = true;
+      button.textContent = 'Ждём подтверждение…';
+      try {
+        const options = await api.post('/api/admin/passkeys/authentication/options', {});
+        const credential = await navigator.credentials.get({
+          publicKey: prepareRequestOptions(options.publicKey),
+        });
+        if (!credential) throw new Error('Passkey не выбран');
+        await api.post('/api/admin/passkeys/authentication/verify', {
+          challengeId: options.challengeId,
+          credential: passkeyCredentialJson(credential, 'get'),
+        });
+        await refreshMe();
+        toast('Вход по passkey выполнен', 'ok');
+        if (alive) await load();
+      } catch (error) {
+        button.disabled = false;
+        button.innerHTML = original;
+        toast(passkeyErrorMessage(error), 'error', 4200);
+      }
+    });
+  }
+
+  async function registerAdminPasskey(button) {
+    if (!passkeySupported()) {
+      toast('Этот браузер не поддерживает passkey. Откройте админку на телефоне.', 'error', 3800);
+      return;
+    }
+    const original = button.innerHTML;
+    button.disabled = true;
+    button.textContent = 'Ждём подтверждение…';
+    try {
+      const options = await api.post('/api/admin/passkeys/registration/options', {});
+      const credential = await navigator.credentials.create({
+        publicKey: prepareCreationOptions(options.publicKey),
+      });
+      if (!credential) throw new Error('Passkey не создан');
+      const credentialJson = passkeyCredentialJson(credential, 'create');
+      await api.post('/api/admin/passkeys/registration/verify', {
+        challengeId: options.challengeId,
+        credential: credentialJson,
+        name: passkeyDeviceName(),
+      });
+      toast('Passkey добавлен — теперь можно входить по отпечатку', 'ok', 3600);
+      await load();
+    } catch (error) {
+      button.disabled = false;
+      button.innerHTML = original;
+      toast(passkeyErrorMessage(error), 'error', 4200);
+    }
+  }
+
   function renderLogin(notice = '') {
     body.innerHTML = `
       <div class="admin-login">
@@ -140,6 +293,8 @@ export async function renderAdmin(root) {
           <div class="form-error" data-role="error" hidden></div>
           <button class="btn" type="submit">Войти в админку</button>
         </form>
+        <button class="btn admin-passkey-button" type="button" data-action="passkey-login" hidden>${icon('user')} Войти по отпечатку / Face ID</button>
+        <p class="form-note">Passkey работает на телефоне вместо пароля — отпечаток пальца, Face ID или экран блокировки.</p>
         <button class="link" type="button" data-action="admin-back">← Вернуться в приложение</button>
         <p class="form-note">Адрес входа: parahub.ru/admin</p>
       </div>`;
@@ -165,6 +320,7 @@ export async function renderAdmin(root) {
         button.disabled = false;
       }
     });
+    bindPasskeyLogin(body.querySelector('[data-action="passkey-login"]'));
   }
 
   function renderError(error) {
@@ -193,6 +349,8 @@ export async function renderAdmin(root) {
           <div class="form-error" data-role="error" hidden></div>
           <button class="btn" type="submit">Открыть админку</button>
         </form>
+        <button class="btn admin-passkey-button" type="button" data-action="passkey-login" hidden>${icon('user')} Подтвердить по отпечатку / Face ID</button>
+        <p class="form-note">Вместо пароля можно использовать passkey на телефоне.</p>
         <button class="link" type="button" data-action="admin-back">← Вернуться в приложение</button>
         <p class="form-note">Пароль спрашивается заново для каждого входа в админку и действует 30 минут.</p>
       </div>`;
@@ -215,6 +373,7 @@ export async function renderAdmin(root) {
         button.disabled = false;
       }
     });
+    bindPasskeyLogin(body.querySelector('[data-action="passkey-login"]'));
   }
 
   function renderDashboard(data) {
@@ -229,6 +388,7 @@ export async function renderAdmin(root) {
     const promos = (data.promos || []).slice(0, 80);
     const promoKinds = data.promoKinds || [];
     const activePromos = promos.filter((promo) => promo.status === 'active').length;
+    const passkeys = data.admin?.passkeys || [];
     body.innerHTML = `
       <div class="admin-title">
         <div>
@@ -308,6 +468,23 @@ export async function renderAdmin(root) {
         <div class="admin-promo-list">
           ${promos.length ? promos.map(promoCard).join('') : `<p class="admin-empty">Промокодов пока нет. Нажмите кнопку выше, чтобы создать первый.</p>`}
         </div>
+      </section>
+
+      <section class="admin-section admin-passkeys">
+        <div class="admin-section__head"><h2>${icon('user')}Вход по отпечатку / Face ID</h2><span class="admin-count">${passkeys.length}</span></div>
+        <p class="admin-lead">Passkey хранится на устройстве и заменяет пароль при входе в админку. Добавьте его на телефоне — затем входите по отпечатку пальца, Face ID или экрану блокировки.</p>
+        ${passkeys.length
+          ? passkeys.map((item) => `
+            <div class="admin-passkey">
+              <div>
+                <b>${esc(item.name || 'Passkey')}</b>
+                <p class="admin-profile__meta">Добавлен ${esc(when(item.createdAt))}${item.lastUsedAt ? ` · вход ${esc(when(item.lastUsedAt))}` : ' · ещё не использовался'}</p>
+              </div>
+              <button class="admin-btn admin-btn--small admin-btn--bad" type="button" data-action="passkey-remove" data-id="${esc(item.id)}">Удалить</button>
+            </div>`).join('')
+          : `<p class="admin-empty">Passkey пока не добавлен. Нажмите кнопку ниже на телефоне — браузер предложит сохранить ключ в отпечатке или Face ID.</p>`}
+        <button class="btn admin-passkey-add" type="button" data-action="passkey-add">${icon('plus')}Добавить passkey на этом устройстве</button>
+        <p class="form-note">После добавления на экране входа и подтверждения входа появится кнопка «Войти по отпечатку / Face ID».</p>
       </section>
 
       <section class="admin-section admin-telegram">
@@ -405,6 +582,22 @@ export async function renderAdmin(root) {
         try {
           await api.post(`/api/admin/promo-codes/${encodeURIComponent(button.dataset.id)}/revoke`, {});
           toast('Промокод отозван');
+          await load();
+        } catch (error) {
+          handleActionError(error, button);
+        }
+      });
+    });
+    body.querySelector('[data-action="passkey-add"]')?.addEventListener('click', (event) => {
+      registerAdminPasskey(event.currentTarget);
+    });
+    body.querySelectorAll('[data-action="passkey-remove"]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        if (!window.confirm('Удалить этот passkey? Войти по нему больше не получится.')) return;
+        button.disabled = true;
+        try {
+          await api.delete(`/api/admin/passkeys/${encodeURIComponent(button.dataset.id)}`);
+          toast('Passkey удалён');
           await load();
         } catch (error) {
           handleActionError(error, button);

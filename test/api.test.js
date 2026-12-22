@@ -854,6 +854,41 @@ async function main() {
         rulesHtml.includes('2026-12-22-v2'),
     );
 
+    const passkeyAuthUnavailable = await new Client('passkey-anon').post(
+      '/api/admin/passkeys/authentication/options',
+      {},
+    );
+    check(
+      'вход по отпечатку без добавленного passkey сообщает, что его нужно сначала добавить',
+      passkeyAuthUnavailable.status === 400 && passkeyAuthUnavailable.data.error === 'passkey_unavailable',
+    );
+    const passkeyRegistrationOptions = await alice.post('/api/admin/passkeys/registration/options', {});
+    check(
+      'разблокированная админка выдаёт WebAuthn-параметры для добавления passkey',
+      passkeyRegistrationOptions.status === 200 &&
+        passkeyRegistrationOptions.data.publicKey?.rp?.id === 'parahub.ru' &&
+        passkeyRegistrationOptions.data.publicKey?.authenticatorSelection?.userVerification === 'required' &&
+        passkeyRegistrationOptions.data.publicKey?.pubKeyCredParams?.some((item) => item.alg === -7) &&
+        String(passkeyRegistrationOptions.data.publicKey?.challenge || '').length >= 20,
+    );
+    const badPasskeyRegistration = await alice.post('/api/admin/passkeys/registration/verify', {
+      challengeId: passkeyRegistrationOptions.data.challengeId,
+      credential: { type: 'public-key', response: {} },
+    });
+    check(
+      'пустой/поддельный passkey не принимается (400)',
+      badPasskeyRegistration.status === 400 && badPasskeyRegistration.data.error === 'passkey_invalid',
+    );
+    const replayedPasskeyChallenge = await alice.post('/api/admin/passkeys/registration/verify', {
+      challengeId: passkeyRegistrationOptions.data.challengeId,
+      credential: { type: 'public-key', response: {} },
+    });
+    check(
+      'WebAuthn-челлендж одноразовый',
+      replayedPasskeyChallenge.status === 400 &&
+        replayedPasskeyChallenge.data.error === 'passkey_challenge_invalid',
+    );
+
     const adminBadLogin = await new Client('admin-bad').post('/api/admin/login', {
       email: registration(1).email,
       password: 'wrong-password',
@@ -1021,11 +1056,13 @@ async function main() {
 
     const lock = await alice.post('/api/admin/lock', {});
     const afterLock = await alice.get('/api/admin/overview');
+    const passkeyRegistrationLocked = await alice.post('/api/admin/passkeys/registration/options', {});
     check(
       '«Выйти из админки» закрывает админ-сессию, но не обычную сессию владельца',
       lock.status === 200 &&
         afterLock.status === 403 &&
         afterLock.data.error === 'admin_locked' &&
+        passkeyRegistrationLocked.status === 403 &&
         (await alice.get('/api/auth/me')).data.user?.id === aliceId,
       `${lock.status}/${afterLock.status}/${afterLock.data.error}`,
     );

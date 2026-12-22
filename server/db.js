@@ -298,6 +298,29 @@ CREATE TABLE IF NOT EXISTS promo_codes (
 );
 CREATE INDEX IF NOT EXISTS idx_promo_codes_created ON promo_codes(created_at);
 
+CREATE TABLE IF NOT EXISTS admin_passkeys (
+  credential_id TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  public_key_jwk TEXT NOT NULL,
+  alg           INTEGER NOT NULL,
+  sign_count    INTEGER NOT NULL DEFAULT 0,
+  transports    TEXT DEFAULT '[]',
+  name          TEXT DEFAULT '',
+  created_at    INTEGER NOT NULL,
+  last_used_at  INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_admin_passkeys_user ON admin_passkeys(user_id);
+
+CREATE TABLE IF NOT EXISTS admin_passkey_challenges (
+  id         TEXT PRIMARY KEY,
+  challenge  TEXT NOT NULL,
+  kind       TEXT NOT NULL,
+  user_id    TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at    INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS admin_bot_state (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

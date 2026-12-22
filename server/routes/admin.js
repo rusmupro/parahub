@@ -26,6 +26,14 @@ import {
   linkedTelegramAdmins,
 } from '../adminData.js';
 import { PROMO_KINDS, createPromoCode, listPromoCodes, revokePromoCode } from '../promoCodes.js';
+import {
+  registrationOptions,
+  verifyRegistration,
+  authenticationOptions,
+  verifyAuthentication,
+  listPasskeys,
+  removePasskey,
+} from '../webauthn.js';
 
 function botUsername() {
   return process.env.TELEGRAM_BOT_USERNAME || 'parahub_app';
@@ -67,6 +75,38 @@ export function registerAdminRoutes(router) {
     sendJson(res, 200, { ok: true });
   });
 
+  router.post('/api/admin/passkeys/authentication/options', async ({ res, ip }) => {
+    rateLimit(`passkey-options:${ip}`, { limit: 60, windowMs: 60_000 });
+    sendJson(res, 200, authenticationOptions());
+  });
+
+  router.post('/api/admin/passkeys/authentication/verify', async ({ req, res, ip }) => {
+    rateLimit(`passkey-verify:${ip}`, { limit: 30, windowMs: 60_000 });
+    const body = await readJson(req);
+    const user = verifyAuthentication(body.challengeId, body.credential);
+    createSession(res, user.id, req.headers['user-agent']);
+    const adminExpiresAt = createAdminSession(res, user.id);
+    sendJson(res, 200, { ...meView(user), passkey: true, adminExpiresAt });
+  });
+
+  router.post('/api/admin/passkeys/registration/options', async ({ req, res, user }) => {
+    const { admin } = requireAdminUnlocked(req, user);
+    sendJson(res, 200, registrationOptions(admin));
+  });
+
+  router.post('/api/admin/passkeys/registration/verify', async ({ req, res, user }) => {
+    const { admin } = requireAdminUnlocked(req, user);
+    const body = await readJson(req);
+    const passkey = verifyRegistration(admin, body.challengeId, body.credential, body.name);
+    sendJson(res, 201, { ok: true, passkey });
+  });
+
+  router.delete('/api/admin/passkeys/:id', async ({ req, res, params, user }) => {
+    const { admin } = requireAdminUnlocked(req, user);
+    removePasskey(admin.id, params.id);
+    sendJson(res, 200, { ok: true });
+  });
+
   router.get('/api/admin/overview', async ({ req, res, user }) => {
     const guard = requireAdminUnlocked(req, user);
     const stats = adminStats();
@@ -75,7 +115,11 @@ export function registerAdminRoutes(router) {
     const feedback = supportMessages(30);
     const linked = linkedTelegramAdmins();
     sendJson(res, 200, {
-      admin: { expiresAt: guard.adminExpiresAt, ttlSeconds: ADMIN_SESSION_TTL_MS / 1000 },
+      admin: {
+        expiresAt: guard.adminExpiresAt,
+        ttlSeconds: ADMIN_SESSION_TTL_MS / 1000,
+        passkeys: listPasskeys(guard.admin.id),
+      },
       stats,
       pending,
       recent,

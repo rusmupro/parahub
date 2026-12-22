@@ -2156,6 +2156,11 @@ html.is-telegram .tabbar {
 .card.is-hints-hidden .rail-btn__hint {
   opacity: 0;
   visibility: hidden;
+  transition: none;
+}
+
+.card.is-fold-hint-hidden .card__fold-word {
+  transition: none;
 }
 
 .scroll-hint {

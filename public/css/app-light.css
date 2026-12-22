@@ -1844,7 +1844,7 @@ html.is-telegram .tabbar {
   width: 14px;
   height: 14px;
   place-items: center;
-  transform: rotate(90deg);
+  transform: rotate(-90deg);
   transition: transform 0.18s ease;
 }
 
@@ -1854,7 +1854,7 @@ html.is-telegram .tabbar {
 }
 
 .card.is-collapsed .card__fold-icon {
-  transform: rotate(-90deg);
+  transform: rotate(90deg);
 }
 
 .card.is-collapsed .card__info {

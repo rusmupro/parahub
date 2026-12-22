@@ -115,8 +115,8 @@ export async function renderFeed(root) {
     const word = fold?.querySelector('.card__fold-word');
     const collapsed = card.classList.toggle('is-collapsed');
     fold?.setAttribute('aria-expanded', String(!collapsed));
-    fold?.setAttribute('aria-label', collapsed ? 'Показать описание' : 'Свернуть описание');
-    if (word) word.textContent = collapsed ? 'Показать' : 'Свернуть';
+    fold?.setAttribute('aria-label', collapsed ? 'Открыть описание' : 'Свернуть описание');
+    if (word) word.textContent = collapsed ? 'Открыть' : 'Свернуть';
     syncDock(card);
   }
 

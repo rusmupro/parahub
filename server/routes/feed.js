@@ -35,7 +35,13 @@ export function registerFeedRoutes(router) {
     const ageMax = Number(url.searchParams.get('ageMax')) || 99;
     const sort = url.searchParams.get('sort') || 'for-you';
 
-    const where = ['u.age >= ?', 'u.age <= ?', 'u.discoverable = 1', "u.moderation_status = 'approved'"];
+    const where = [
+      'u.age >= ?',
+      'u.age <= ?',
+      'u.discoverable = 1',
+      "u.moderation_status = 'approved'",
+      "v.moderation_status = 'approved'",
+    ];
     const whereParams = [ageMin, ageMax];
     if (city) {
       where.push('u.city = ?');
@@ -109,6 +115,9 @@ export function registerFeedRoutes(router) {
     const video = db
       .prepare('SELECT * FROM videos WHERE user_id = ? ORDER BY is_primary DESC, created_at DESC LIMIT 1')
       .get(row.id);
+    if (video && video.moderation_status !== 'approved' && user?.id !== row.id && !user?.is_admin) {
+      throw notFound('Профиль не найден');
+    }
     const liked = user
       ? Boolean(db.prepare('SELECT 1 AS x FROM likes WHERE liker_id = ? AND target_id = ?').get(user.id, row.id))
       : false;
@@ -186,6 +195,9 @@ export function registerFeedRoutes(router) {
   router.post('/api/videos/:id/view', async ({ req, res, params, user }) => {
     const video = db.prepare('SELECT * FROM videos WHERE id = ?').get(params.id);
     if (!video) throw notFound('Видео не найдено');
+    if (video.moderation_status !== 'approved' && user?.id !== video.user_id && !user?.is_admin) {
+      throw notFound('Видео не найдено');
+    }
     const body = await readJson(req).catch(() => ({}));
     const watchedMs = Math.max(0, Math.min(600_000, Number(body.watchedMs) || 0));
     if (user) {

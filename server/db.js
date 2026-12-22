@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS videos (
   caption     TEXT DEFAULT '',
   duration_ms INTEGER DEFAULT 0,
   is_primary  INTEGER DEFAULT 1,
+  moderation_status TEXT NOT NULL DEFAULT 'approved',
+  moderated_at INTEGER,
+  moderated_by TEXT,
+  moderation_note TEXT DEFAULT '',
   created_at  INTEGER NOT NULL
 );
 
@@ -156,6 +160,20 @@ if (!messageColumns.includes('duration_ms')) {
   db.exec('ALTER TABLE messages ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0');
 }
 
+const videoColumns = db.prepare('PRAGMA table_info(videos)').all().map((column) => column.name);
+if (!videoColumns.includes('moderation_status')) {
+  db.exec("ALTER TABLE videos ADD COLUMN moderation_status TEXT NOT NULL DEFAULT 'approved'");
+}
+if (!videoColumns.includes('moderated_at')) {
+  db.exec('ALTER TABLE videos ADD COLUMN moderated_at INTEGER');
+}
+if (!videoColumns.includes('moderated_by')) {
+  db.exec('ALTER TABLE videos ADD COLUMN moderated_by TEXT');
+}
+if (!videoColumns.includes('moderation_note')) {
+  db.exec("ALTER TABLE videos ADD COLUMN moderation_note TEXT DEFAULT ''");
+}
+
 db.exec(`
 CREATE TABLE IF NOT EXISTS referrals (
   id          TEXT PRIMARY KEY,
@@ -249,6 +267,16 @@ CREATE TABLE IF NOT EXISTS moderation_log (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_modlog_user ON moderation_log(user_id);
+
+CREATE TABLE IF NOT EXISTS video_moderation_log (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  video_id   TEXT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  admin_id   TEXT,
+  action     TEXT NOT NULL,
+  note       TEXT DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_videomodlog_video ON video_moderation_log(video_id);
 
 CREATE TABLE IF NOT EXISTS admin_bot_state (
   key   TEXT PRIMARY KEY,

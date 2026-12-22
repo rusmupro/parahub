@@ -467,6 +467,15 @@ async function main() {
       const mediaDir = path.join(dataDir, 'media', 'videos');
       fs.mkdirSync(mediaDir, { recursive: true });
       fs.copyFileSync(fixture, path.join(mediaDir, 'fixture.mp4'));
+      const rangeDb = new DatabaseSync(path.join(dataDir, 'parahub.db'));
+      rangeDb
+        .prepare(
+          `INSERT INTO videos
+             (id, user_id, file, poster, caption, duration_ms, is_primary, moderation_status, created_at)
+           VALUES ('range-fixture', ?, 'fixture.mp4', NULL, '', 6000, 1, 'approved', ?)`,
+        )
+        .run(aliceId, Date.now());
+      rangeDb.close();
 
       const range = await fetch(`${BASE}/media/videos/fixture.mp4`, { headers: { Range: 'bytes=0-1023' } });
       check('видео отдаётся с Range (206)', range.status === 206);
@@ -748,6 +757,84 @@ async function main() {
       'в админскую сводку попадают обращения пользователей и Telegram-блок',
       adminOverview.data.feedback?.some((item) => item.id === supportId) &&
         Boolean(adminOverview.data.telegram?.botUsername),
+    );
+
+    const videoCandidate = new Client('video-candidate');
+    const videoCandidateReg = await videoCandidate.post('/api/auth/register', registration(15));
+    const videoCandidateId = videoCandidateReg.data.user?.id || '';
+    const videoCandidateApproved = await alice.post(`/api/admin/users/${videoCandidateId}/moderation`, {
+      status: 'approved',
+    });
+    const videoUpload = await videoCandidate.request('POST', '/api/me/video?duration=3', cameraWebm, {
+      'content-type': 'video/webm',
+      'content-length': String(cameraWebm.length),
+      'x-parahub-source': 'camera',
+    });
+    const videoUploadId = videoUpload.data.video?.id || '';
+    check(
+      'новое видео создаётся как pending даже у одобренной анкеты',
+      videoCandidateApproved.status === 200 &&
+        videoUpload.status === 201 &&
+        videoUpload.data.video?.moderationStatus === 'pending' &&
+        Boolean(videoUploadId),
+      JSON.stringify(videoUpload.data.video || videoUpload.data).slice(0, 220),
+    );
+    check(
+      'видео на проверке скрыто от гостя — профиль недоступен (404)',
+      (await guest.get(`/api/profiles/${videoCandidateId}`)).status === 404,
+    );
+
+    const overviewWithVideo = await alice.get('/api/admin/overview');
+    const pendingVideo = overviewWithVideo.data.pendingVideos?.find((video) => video.id === videoUploadId);
+    check(
+      'админка показывает видео на проверке со ссылкой для просмотра',
+      overviewWithVideo.status === 200 &&
+        overviewWithVideo.data.stats?.videoModeration?.pending >= 1 &&
+        Boolean(pendingVideo?.url?.includes('review=')) &&
+        pendingVideo?.durationMs === 3000,
+      JSON.stringify(pendingVideo || overviewWithVideo.data.stats?.videoModeration).slice(0, 220),
+    );
+    const bareVideoUrl = String(pendingVideo?.url || '').split('?')[0];
+    const hiddenVideo = await fetch(`${BASE}${bareVideoUrl}`, { headers: { range: 'bytes=0-99' } });
+    check('pending-видео по обычной медиа-ссылке не отдаётся (404)', hiddenVideo.status === 404);
+    const reviewVideo = await fetch(`${BASE}${pendingVideo?.url}`, { headers: { range: 'bytes=0-99' } });
+    check(
+      'подписанная ссылка даёт админу посмотреть видео на проверке (206)',
+      reviewVideo.status === 206 && /video\/webm/.test(reviewVideo.headers.get('content-type') || ''),
+    );
+
+    const videoApproved = await alice.post(`/api/admin/videos/${videoUploadId}/moderation`, {
+      status: 'approved',
+    });
+    const feedAfterVideoApproval = await guest.get('/api/feed?limit=100');
+    const approvedVideoRead = await fetch(`${BASE}${bareVideoUrl}`, { headers: { range: 'bytes=0-99' } });
+    check(
+      'одобренное админом видео появляется в ленте и становится доступно гостям',
+      videoApproved.status === 200 &&
+        videoApproved.data.moderationStatus === 'approved' &&
+        feedAfterVideoApproval.data.items?.some((item) => item.video?.id === videoUploadId) &&
+        approvedVideoRead.status === 206,
+    );
+    const videoRejected = await alice.post(`/api/admin/videos/${videoUploadId}/moderation`, {
+      status: 'rejected',
+    });
+    const feedAfterVideoReject = await guest.get('/api/feed?limit=100');
+    check(
+      'отклонённое видео пропадает из ленты и снова закрыто для гостя',
+      videoRejected.status === 200 &&
+        videoRejected.data.moderationStatus === 'rejected' &&
+        !feedAfterVideoReject.data.items?.some((item) => item.video?.id === videoUploadId) &&
+        (await fetch(`${BASE}${bareVideoUrl}`, { headers: { range: 'bytes=0-99' } })).status === 404,
+    );
+
+    const offerHtml = await (await fetch(`${BASE}/legal/offer`)).text();
+    const rulesHtml = await (await fetch(`${BASE}/legal/rules`)).text();
+    check(
+      'в соглашении и правилах появились ограничения и предварительная модерация видео',
+      offerHtml.includes('предварительную модерацию') &&
+        offerHtml.includes('порнографию') &&
+        rulesHtml.includes('Видео до публикации') &&
+        rulesHtml.includes('2026-12-22-v2'),
     );
 
     const adminBadLogin = await new Client('admin-bad').post('/api/admin/login', {

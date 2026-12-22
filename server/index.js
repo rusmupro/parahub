@@ -14,6 +14,8 @@ import { registerAdminRoutes } from './routes/admin.js';
 import { db } from './db.js';
 import { videoView } from './serialize.js';
 import { startTelegramAdminBot } from './adminBot.js';
+import { readAdminSession } from './adminAuth.js';
+import { verifyReviewToken } from './videoReview.js';
 
 const router = createRouter();
 registerAuthRoutes(router);
@@ -163,6 +165,33 @@ async function handle(req, res) {
   if (pathname.startsWith('/media/')) {
     const filePath = resolveInside(config.mediaDir, pathname.slice('/media'.length));
     if (!filePath) throw notFound();
+    if (pathname.startsWith('/media/videos/')) {
+      let file;
+      try {
+        file = decodeURIComponent(pathname.slice('/media/videos/'.length));
+      } catch {
+        throw notFound();
+      }
+      const video = db.prepare('SELECT * FROM videos WHERE file = ?').get(file);
+      if (!video) throw notFound();
+      if (video.moderation_status !== 'approved') {
+        const viewer = currentUser(req);
+        const reviewToken = url.searchParams.get('review') || '';
+        const allowedByReview = verifyReviewToken(video.id, reviewToken);
+        const allowedByOwner = Boolean(viewer && viewer.id === video.user_id);
+        const allowedByAdmin = Boolean(viewer?.is_admin && readAdminSession(req, viewer.id));
+        if (!allowedByReview && !allowedByOwner && !allowedByAdmin) throw notFound();
+      }
+      // Only an approved video is a stable public asset. Pending/rejected files
+      // are served to their owner/admin/review link without long-lived caching.
+      await sendFile(req, res, filePath, {
+        cacheControl:
+          video.moderation_status === 'approved'
+            ? 'public, max-age=31536000, immutable'
+            : 'private, no-store',
+      });
+      return;
+    }
     // media URLs are versioned in videoView(), so long caching is safe
     await sendFile(req, res, filePath, { cacheControl: 'public, max-age=31536000, immutable' });
     return;
@@ -179,10 +208,14 @@ async function handle(req, res) {
       throw notFound('Профиль не найден');
     }
     const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
-    if (!row) throw notFound('Профиль не найден');
+    if (!row || row.moderation_status !== 'approved') throw notFound('Профиль не найден');
     const videoRow = db
-      .prepare('SELECT * FROM videos WHERE user_id = ? ORDER BY is_primary DESC, created_at DESC LIMIT 1')
+      .prepare(
+        `SELECT * FROM videos WHERE user_id = ? AND moderation_status = 'approved'
+          ORDER BY is_primary DESC, created_at DESC LIMIT 1`,
+      )
       .get(row.id);
+    if (!videoRow) throw notFound('Профиль не найден');
     const html = sharePreviewPage(req, row, videoView(videoRow));
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',

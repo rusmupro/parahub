@@ -20,6 +20,8 @@ import {
   adminStats,
   moderationProfiles,
   recentProfiles,
+  moderationVideos,
+  recentVideos,
   supportMessages,
   linkedTelegramAdmins,
 } from '../adminData.js';
@@ -76,6 +78,8 @@ export function registerAdminRoutes(router) {
       stats,
       pending,
       recent,
+      pendingVideos: moderationVideos('pending', 30, 'ASC'),
+      recentVideos: recentVideos(30),
       feedback,
       telegram: {
         botUsername: botUsername(),
@@ -101,6 +105,26 @@ export function registerAdminRoutes(router) {
       'INSERT INTO moderation_log (user_id, admin_id, action, created_at) VALUES (?,?,?,?)',
     ).run(target.id, admin.id, status, at);
     sendJson(res, 200, { ok: true, id: target.id, moderationStatus: status });
+  });
+
+  router.post('/api/admin/videos/:id/moderation', async ({ req, res, params, user }) => {
+    const { admin } = requireAdminUnlocked(req, user);
+    const body = await readJson(req);
+    const status = String(body.status || '');
+    if (!['pending', 'approved', 'rejected'].includes(status)) {
+      throw badRequest('Некорректный статус модерации видео');
+    }
+    const video = db.prepare('SELECT id FROM videos WHERE id = ?').get(params.id);
+    if (!video) throw notFound('Видео не найдено');
+    const at = now();
+    const note = String(body.note || '').trim().slice(0, 500);
+    db.prepare(
+      'UPDATE videos SET moderation_status = ?, moderated_at = ?, moderated_by = ?, moderation_note = ? WHERE id = ?',
+    ).run(status, at, admin.id, note, video.id);
+    db.prepare(
+      'INSERT INTO video_moderation_log (video_id, admin_id, action, note, created_at) VALUES (?,?,?,?,?)',
+    ).run(video.id, admin.id, status, note, at);
+    sendJson(res, 200, { ok: true, id: video.id, moderationStatus: status });
   });
 
   router.post('/api/admin/telegram/link-code', async ({ req, res, user }) => {

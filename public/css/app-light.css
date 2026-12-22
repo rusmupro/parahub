@@ -4218,6 +4218,64 @@ html.is-telegram .tabbar {
   margin-top: 7px;
 }
 
+.admin-video {
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  background: var(--paper-hi);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.admin-video--pending {
+  background: #fffdf0;
+}
+
+.admin-video__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-video__top h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+}
+
+.admin-video__player {
+  display: block;
+  width: 100%;
+  max-height: 430px;
+  margin-top: 8px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #111;
+  object-fit: contain;
+}
+
+.admin-video__meta {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.admin-video__caption {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  line-height: 1.38;
+}
+
+.admin-video__note {
+  margin: 5px 0 0;
+  color: #8d3e2e;
+  font-size: 11px;
+}
+
 .admin-status {
   display: inline-block;
   padding: 2px 6px;
@@ -4430,4 +4488,29 @@ html.is-telegram .tabbar {
 .profile-admin-link svg {
   width: 17px;
   height: 17px;
+}
+
+.video-moderation {
+  width: min(100%, 236px);
+  margin: -4px auto 12px;
+  padding: 8px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 2px 2px 0 var(--ink);
+  font-size: 11px;
+  line-height: 1.38;
+}
+
+.video-moderation--pending {
+  background: #fff0a8;
+}
+
+.video-moderation--rejected {
+  background: #ffe1d9;
+}
+
+.video-moderation span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
 }

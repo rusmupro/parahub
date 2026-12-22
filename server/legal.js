@@ -9,7 +9,7 @@ import { db, now } from './db.js';
  * the offer is not consent to personal-data processing, and neither is consent
  * to public distribution of the profile (152-ФЗ, ст. 9 and 10.1).
  */
-export const LEGAL_VERSION = '2026-12-22';
+export const LEGAL_VERSION = '2026-12-22-v2';
 export const REQUIRED_LEGAL_DOCUMENTS = ['offer', 'pd', 'distribution'];
 
 export const LEGAL_DOCUMENTS = [

@@ -384,10 +384,16 @@ function renderVideoPreview(host, video) {
       </div>`;
     return;
   }
+  const moderation = video.moderationStatus || 'approved';
   host.innerHTML = `
     <div class="video-preview">
       <video src="${esc(video.url)}" ${video.poster ? `poster="${esc(video.poster)}"` : ''} muted loop playsinline autoplay></video>
-    </div>`;
+    </div>
+    ${moderation === 'pending'
+      ? `<div class="video-moderation video-moderation--pending"><b>Видео на проверке.</b> Оно появится в ленте после одобрения владельцем.</div>`
+      : moderation === 'rejected'
+        ? `<div class="video-moderation video-moderation--rejected"><b>Видео отклонено.</b> Оно не опубликовано. Запишите новое видео — оно снова уйдёт на проверку.${video.moderationNote ? ` <span>${esc(video.moderationNote)}</span>` : ''}</div>`
+        : ''}`;
 }
 
 function referralCard(refData) {

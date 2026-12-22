@@ -117,6 +117,8 @@ export function videoView(row, viewerId) {
     durationMs: row.duration_ms,
     createdAt: row.created_at,
     views,
+    moderationStatus: row.moderation_status || 'approved',
+    moderationNote: row.moderation_note || '',
   };
 }
 

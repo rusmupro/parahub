@@ -7,6 +7,7 @@ import { sendJson, readJson, badRequest, notFound, HttpError } from '../http.js'
 import { requireUser, validators } from '../auth.js';
 import { meView, videoView } from '../serialize.js';
 import { completeProfileIfReady } from '../referrals.js';
+import { notifyTelegramVideoPending } from '../adminBot.js';
 
 const VIDEO_TYPES = {
   // camera-only product: MediaRecorder produces WebM, files can't be uploaded from disk
@@ -159,10 +160,12 @@ export function registerProfileRoutes(router) {
 
     const previous = db.prepare('SELECT * FROM videos WHERE user_id = ?').all(me.id);
     db.prepare('UPDATE videos SET is_primary = 0 WHERE user_id = ?').run(me.id);
-    const id = uid();
-    db.prepare(
-      'INSERT INTO videos (id, user_id, file, poster, caption, duration_ms, is_primary, created_at) VALUES (?,?,?,?,?,?,1,?)',
-    ).run(id, me.id, finalName, null, caption, Math.round(durationSec * 1000), now());
+  const id = uid();
+  db.prepare(
+    `INSERT INTO videos
+       (id, user_id, file, poster, caption, duration_ms, is_primary, moderation_status, created_at)
+     VALUES (?,?,?,?,?,?,1,'pending',?)`,
+  ).run(id, me.id, finalName, null, caption, Math.round(durationSec * 1000), now());
 
     for (const row of previous) {
       db.prepare('DELETE FROM videos WHERE id = ?').run(row.id);
@@ -177,6 +180,11 @@ export function registerProfileRoutes(router) {
         db.prepare('SELECT profile_completed_at FROM users WHERE id = ?').get(me.id).profile_completed_at,
       ),
     });
+    // New uploads wait for the owner’s decision and are pushed to a linked
+    // Telegram admin immediately, in addition to the queue in the dashboard.
+    notifyTelegramVideoPending(id).catch((error) =>
+      console.warn(`[admin-bot] video notification: ${error.message}`),
+    );
   });
 
   router.delete('/api/me/video', async ({ res, user }) => {

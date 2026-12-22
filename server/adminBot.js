@@ -3,6 +3,8 @@ import https from 'node:https';
 import {
   adminStats,
   moderationProfiles,
+  moderationVideos,
+  videoForAdminById,
   linkedTelegramAdmins,
   supportMessages,
 } from './adminData.js';
@@ -122,9 +124,9 @@ function adminByTelegram(telegramId) {
 function menuKeyboard() {
   return {
     keyboard: [
-      [{ text: '📋 На проверке' }, { text: '✅ Опубликованные' }],
-      [{ text: '📊 Статистика' }, { text: '💬 Сообщения' }],
-      [{ text: '❓ Помощь' }],
+      [{ text: '📋 На проверке' }, { text: '🎬 Видео на проверке' }],
+      [{ text: '✅ Опубликованные' }, { text: '📊 Статистика' }],
+      [{ text: '💬 Сообщения' }, { text: '❓ Помощь' }],
     ],
     resize_keyboard: true,
     is_persistent: true,
@@ -210,6 +212,101 @@ async function sendPending(chatId) {
   for (const profile of profiles) await sendProfileCard(profile, chatId);
 }
 
+async function sendVideoCard(video, chatId) {
+  const caption = [
+    '🎬 Видео на проверке',
+    `${video.name}${video.age ? `, ${video.age}` : ''} · ${video.city || 'город не указан'}`,
+    video.caption ? `Подпись: ${video.caption}` : '',
+    `Длительность: ${formatSeconds(video.durationMs)}`,
+    '',
+    'Проверьте, не нарушает ли видео законодательство и моральные нормы.',
+    `ID видео: ${video.id}`,
+    `Пользователь: ${video.email}`,
+  ]
+    .filter((line) => line !== '')
+    .join('\n');
+  const reply_markup = {
+    inline_keyboard: [
+      [
+        { text: '✅ Опубликовать', callback_data: `vmod:approve:${video.id}` },
+        { text: '⛔ Отклонить', callback_data: `vmod:reject:${video.id}` },
+      ],
+    ],
+  };
+  const url = `${publicUrl()}${video.url}`;
+  const sent = await softCall('sendVideo', { chat_id: chatId, video: url, caption, reply_markup });
+  if (sent) return sent;
+  return softCall('sendDocument', { chat_id: chatId, document: url, caption, reply_markup });
+}
+
+async function sendPendingVideos(chatId) {
+  const stats = adminStats();
+  const videos = moderationVideos('pending', 10, 'ASC');
+  if (!videos.length) {
+    await softCall('sendMessage', { chat_id: chatId, text: '🎬 Видео на проверке сейчас нет.' });
+    return;
+  }
+  await softCall('sendMessage', {
+    chat_id: chatId,
+    text: `🎬 Видео на проверке: ${stats.videoModeration.pending}. Показываю первые ${videos.length}.`,
+  });
+  for (const video of videos) await sendVideoCard(video, chatId);
+}
+
+export async function notifyTelegramVideoPending(videoId) {
+  if (!botToken()) return false;
+  const admins = linkedTelegramAdmins();
+  if (!admins.length) return false;
+  const video = videoForAdminById(videoId);
+  if (!video || video.moderationStatus !== 'pending') return false;
+  for (const admin of admins) await sendVideoCard(video, String(admin.telegramId));
+  return true;
+}
+
+async function handleVideoModerationCallback(callback, admin) {
+  const [, action, videoId] = String(callback.data || '').split(':');
+  if (!['approve', 'reject'].includes(action)) return false;
+  const video = db
+    .prepare(
+      `SELECT v.id, v.moderation_status, u.name, u.age, u.moderation_status AS user_status
+         FROM videos v JOIN users u ON u.id = v.user_id WHERE v.id = ?`,
+    )
+    .get(videoId);
+  if (!video) {
+    await softCall('answerCallbackQuery', { callback_query_id: callback.id, text: 'Видео не найдено', show_alert: true });
+    return true;
+  }
+  const status = action === 'approve' ? 'approved' : 'rejected';
+  const at = now();
+  db.prepare(
+    'UPDATE videos SET moderation_status = ?, moderated_at = ?, moderated_by = ?, moderation_note = ? WHERE id = ?',
+  ).run(status, at, admin.admin_user_id, '', video.id);
+  db.prepare(
+    'INSERT INTO video_moderation_log (video_id, admin_id, action, note, created_at) VALUES (?,?,?,?,?)',
+  ).run(video.id, admin.admin_user_id, status, '', at);
+  await softCall('answerCallbackQuery', {
+    callback_query_id: callback.id,
+    text: status === 'approved' ? '✅ Видео опубликовано' : '⛔ Видео отклонено',
+  });
+  const message = callback.message;
+  if (message?.chat?.id && message.message_id) {
+    await softCall('editMessageReplyMarkup', {
+      chat_id: message.chat.id,
+      message_id: message.message_id,
+      reply_markup: { inline_keyboard: [] },
+    });
+    let text =
+      status === 'approved'
+        ? `✅ Видео «${video.name}${video.age ? `, ${video.age}` : ''}» одобрено и опубликовано.`
+        : `⛔ Видео «${video.name}${video.age ? `, ${video.age}` : ''}» отклонено — в ленте оно не появится.`;
+    if (status === 'approved' && video.user_status !== 'approved') {
+      text += '\nАнкета пользователя ещё на проверке.';
+    }
+    await softCall('sendMessage', { chat_id: message.chat.id, text });
+  }
+  return true;
+}
+
 async function sendApproved(chatId) {
   const profiles = moderationProfiles('approved', 10, 'DESC');
   if (!profiles.length) {
@@ -240,7 +337,8 @@ async function sendStats(chatId) {
     `👥 Пользователи: ${s.users.total}`,
     `   одобрено: ${s.users.approved} · на проверке: ${s.users.pending} · отклонено: ${s.users.rejected}`,
     `   новые за 24 часа: ${s.users.new24h}`,
-    `🎬 Видео: ${s.videos} · просмотры: ${s.views}`,
+    `🎬 Видео: ${s.videos} · на проверке: ${s.videoModeration.pending} · одобрено: ${s.videoModeration.approved} · отклонено: ${s.videoModeration.rejected}`,
+    `   просмотры: ${s.views}`,
     `💘 Лайки: ${s.likes}`,
     `⭐ PARAHUB+: ${s.subscriptions.active} активных`,
     `💬 Сообщения: ${s.messages.total} · медиа: ${s.messages.media} · за сутки: ${s.messages.new24h}`,
@@ -283,10 +381,11 @@ async function sendAdminWelcome(chatId, name = '') {
     text: [
       `${name ? `${name}, здравствуйте! ` : ''}Это админка PARAHUB.`,
       '',
-      `Сейчас на проверке: ${s.users.pending}. Новых обращений: ${s.feedback.unread}.`,
+      `Сейчас на проверке: анкет ${s.users.pending}, видео ${s.videoModeration.pending}. Новых обращений: ${s.feedback.unread}.`,
       'Выберите раздел на клавиатуре ниже или введите команду.',
       '',
       '/pending — анкеты на проверке',
+      '/videos — видео на проверке',
       '/approved — опубликованные анкеты',
       '/stats — статистика приложения',
       '/inbox — сообщения от пользователей',
@@ -435,6 +534,10 @@ export async function handleTelegramAdminUpdate(update) {
       await handleModerationCallback(callback, admin);
       return;
     }
+    if (String(callback.data || '').startsWith('vmod:')) {
+      await handleVideoModerationCallback(callback, admin);
+      return;
+    }
     if (String(callback.data || '').startsWith('support:')) {
       await handleSupportRead(callback);
     }
@@ -459,7 +562,7 @@ export async function handleTelegramAdminUpdate(update) {
       linked = adminByTelegram(telegramUser.id);
       await softCall('sendMessage', {
         chat_id: chatId,
-        text: '✅ Telegram привязан к админке PARAHUB. Теперь сюда будут приходить сообщения пользователей, а вы сможете одобрять и снимать анкеты.',
+        text: '✅ Telegram привязан к админке PARAHUB. Теперь сюда будут приходить сообщения пользователей и новые видео на проверку, а вы сможете одобрять и снимать анкеты.',
       });
       await sendAdminWelcome(chatId, telegramUser.first_name || '');
     } else {
@@ -487,6 +590,8 @@ export async function handleTelegramAdminUpdate(update) {
   const menu = new Map([
     ['📋 на проверке', 'pending'],
     ['📋 анкеты на проверке', 'pending'],
+    ['🎬 видео на проверке', 'videos'],
+    ['🎬 видео', 'videos'],
     ['✅ опубликованные', 'approved'],
     ['📊 статистика', 'stats'],
     ['💬 сообщения', 'inbox'],
@@ -495,6 +600,8 @@ export async function handleTelegramAdminUpdate(update) {
   const intent =
     command === '/pending'
       ? 'pending'
+      : command === '/videos' || command === '/video'
+        ? 'videos'
       : command === '/approved'
         ? 'approved'
         : command === '/stats'
@@ -506,6 +613,7 @@ export async function handleTelegramAdminUpdate(update) {
               : menu.get(text.toLowerCase()) || '';
 
   if (intent === 'pending') await sendPending(chatId);
+  else if (intent === 'videos') await sendPendingVideos(chatId);
   else if (intent === 'approved') await sendApproved(chatId);
   else if (intent === 'stats') await sendStats(chatId);
   else if (intent === 'inbox') await sendInbox(chatId);

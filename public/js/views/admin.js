@@ -4,6 +4,7 @@ import { store, refreshMe } from '../store.js';
 import { navigate } from '../router.js';
 
 const STATUS_LABEL = { pending: 'На проверке', approved: 'Опубликована', rejected: 'Отклонена' };
+const VIDEO_STATUS_LABEL = { pending: 'На проверке', approved: 'Опубликовано', rejected: 'Отклонено' };
 
 function when(ts) {
   try {
@@ -45,6 +46,32 @@ function profileCard(profile) {
           ${profile.moderationStatus === 'approved' ? `<button class="admin-btn admin-btn--bad" type="button" data-action="moderation" data-id="${esc(profile.id)}" data-status="rejected">${icon('close')}Снять с публикации</button>` : ''}
           ${profile.moderationStatus === 'rejected' ? `<button class="admin-btn admin-btn--ok" type="button" data-action="moderation" data-id="${esc(profile.id)}" data-status="approved">${icon('check')}Одобрить</button>` : ''}
         </div>
+      </div>
+    </article>`;
+}
+
+function videoCard(video) {
+  const pending = video.moderationStatus === 'pending';
+  const status = esc(video.moderationStatus || 'approved');
+  return `
+    <article class="admin-video admin-video--${status}">
+      <div class="admin-video__top">
+        <div>
+          <h3>${esc(video.name)}${video.age ? `, ${esc(video.age)}` : ''}</h3>
+          <p class="admin-profile__meta">${esc(video.city || 'Город не указан')} · ${esc(video.email)}</p>
+        </div>
+        <span class="admin-status admin-status--${status}">${esc(VIDEO_STATUS_LABEL[video.moderationStatus] || video.moderationStatus)}</span>
+      </div>
+      <video class="admin-video__player" src="${esc(video.url)}" controls playsinline preload="metadata"></video>
+      <p class="admin-video__meta">
+        ${Math.max(1, Math.round((video.durationMs || 0) / 1000))} с · загружено ${esc(when(video.createdAt))}
+        ${video.userModerationStatus !== 'approved' ? ' · анкета на проверке' : ''}
+      </p>
+      ${video.caption ? `<p class="admin-video__caption">${esc(video.caption)}</p>` : ''}
+      ${video.moderationNote ? `<p class="admin-video__note">Примечание: ${esc(video.moderationNote)}</p>` : ''}
+      <div class="admin-profile__actions">
+        ${(pending || video.moderationStatus === 'rejected') ? `<button class="admin-btn admin-btn--ok" type="button" data-action="video-moderation" data-id="${esc(video.id)}" data-status="approved">${icon('check')}Одобрить видео</button>` : ''}
+        ${(pending || video.moderationStatus === 'approved') ? `<button class="admin-btn admin-btn--bad" type="button" data-action="video-moderation" data-id="${esc(video.id)}" data-status="rejected">${icon('close')}${pending ? 'Отклонить' : 'Снять видео'}</button>` : ''}
       </div>
     </article>`;
 }
@@ -173,6 +200,8 @@ export async function renderAdmin(root) {
     const pending = data.pending || [];
     const recent = (data.recent || []).slice(0, 18);
     const feedback = data.feedback || [];
+    const pendingVideos = data.pendingVideos || [];
+    const recentVideos = (data.recentVideos || []).slice(0, 10);
     body.innerHTML = `
       <div class="admin-title">
         <div>
@@ -191,7 +220,7 @@ export async function renderAdmin(root) {
         ${statCard('пользователей', s.users.total, `+${s.users.new24h} за сутки`)}
         ${statCard('на проверке', s.users.pending, 'ждут решения', s.users.pending ? 'admin-stat--pending' : '')}
         ${statCard('опубликовано', s.users.approved, `${s.users.rejected} отклонено`)}
-        ${statCard('видео', s.videos, `${s.views} просмотров`)}
+        ${statCard('видео', s.videos, `${s.views} просм. · ${s.videoModeration.pending} на проверке`, s.videoModeration.pending ? 'admin-stat--pending' : '')}
         ${statCard('лайков', s.likes, '')}
         ${statCard('PARAHUB+', s.subscriptions.active, 'активных подписок')}
         ${statCard('сообщений', s.messages.total, `медиа: ${s.messages.media}`)}
@@ -200,10 +229,23 @@ export async function renderAdmin(root) {
 
       <section class="admin-section">
         <div class="admin-section__head">
+          <h2>${icon('camera')}Видео на проверке</h2>
+          <span class="admin-count">${s.videoModeration.pending}</span>
+        </div>
+        ${pendingVideos.length ? pendingVideos.map(videoCard).join('') : `<p class="admin-empty">Новых видео на проверке нет.</p>`}
+      </section>
+
+      <section class="admin-section">
+        <div class="admin-section__head">
           <h2>${icon('eye')}Анкеты на проверке</h2>
           <span class="admin-count">${s.users.pending}</span>
         </div>
         ${pending.length ? pending.map(profileCard).join('') : `<p class="admin-empty">Новых анкет на проверке нет.</p>`}
+      </section>
+
+      <section class="admin-section">
+        <div class="admin-section__head"><h2>${icon('camera')}Последние видео</h2></div>
+        ${recentVideos.length ? recentVideos.map(videoCard).join('') : `<p class="admin-empty">Видео пока нет.</p>`}
       </section>
 
       <section class="admin-section">
@@ -271,6 +313,21 @@ export async function renderAdmin(root) {
         try {
           await api.post(`/api/admin/users/${encodeURIComponent(button.dataset.id)}/moderation`, { status });
           toast(status === 'approved' ? 'Анкета одобрена' : 'Анкета снята с публикации');
+          await load();
+        } catch (error) {
+          handleActionError(error, button);
+        }
+      });
+    });
+    body.querySelectorAll('[data-action="video-moderation"]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const status = button.dataset.status;
+        const action = status === 'approved' ? 'опубликовать' : 'отклонить';
+        if (!window.confirm(`Вы хотите ${action} это видео?`)) return;
+        button.disabled = true;
+        try {
+          await api.post(`/api/admin/videos/${encodeURIComponent(button.dataset.id)}/moderation`, { status });
+          toast(status === 'approved' ? 'Видео одобрено и опубликовано' : 'Видео отклонено');
           await load();
         } catch (error) {
           handleActionError(error, button);

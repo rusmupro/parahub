@@ -72,6 +72,7 @@ export async function renderMe(root) {
       <div class="scroll">
         <div class="profile-hero">
           ${avatar(me, { size: 96, plus: Boolean(sub?.active) })}
+          <span class="profile-hero__bubble" aria-hidden="true">это ты!</span>
           <h2>${esc(me.name)}, ${esc(me.age)}</h2>
           <p>${esc(me.city)} · ${esc(me.job || 'Работа не указана')}</p>
           <div class="chips">

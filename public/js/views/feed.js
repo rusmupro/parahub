@@ -54,6 +54,7 @@ export async function renderFeed(root) {
     hintTimer: 0,
     hintWaitTimer: 0,
     hintLifeTimer: 0,
+    autoCollapseTimer: 0,
   };
   const infoResize =
     'ResizeObserver' in window
@@ -78,6 +79,7 @@ export async function renderFeed(root) {
     state.done = false;
     state.active = null;
     clearTimeout(state.hintTimer);
+    clearTimeout(state.autoCollapseTimer);
     store.feed.items = [];
     store.feed.nextCursor = null;
     scroll.innerHTML = '';
@@ -110,14 +112,39 @@ export async function renderFeed(root) {
     card.style.setProperty('--dock-h', `${info.offsetHeight}px`);
   }
 
-  function toggleInfo(card) {
+  function setInfoCollapsed(card, collapsed) {
     const fold = card.querySelector('[data-action="toggle-info"]');
     const word = fold?.querySelector('.card__fold-word');
-    const collapsed = card.classList.toggle('is-collapsed');
+    card.classList.toggle('is-collapsed', collapsed);
     fold?.setAttribute('aria-expanded', String(!collapsed));
     fold?.setAttribute('aria-label', collapsed ? 'Открыть описание' : 'Свернуть описание');
     if (word) word.textContent = collapsed ? 'Открыть' : 'Свернуть';
     syncDock(card);
+  }
+
+  function toggleInfo(card) {
+    // A manual choice wins: no delayed collapse after the person has interacted.
+    clearTimeout(state.autoCollapseTimer);
+    state.autoCollapseTimer = 0;
+    setInfoCollapsed(card, !card.classList.contains('is-collapsed'));
+  }
+
+  function scheduleAutoCollapse(card) {
+    clearTimeout(state.autoCollapseTimer);
+    const startCountdown = () => {
+      if (state.active !== card || !card.isConnected) return;
+      if (
+        !document.documentElement.dataset.parahubBoot ||
+        document.querySelector('.splash, .intro, #sheet-root.is-open')
+      ) {
+        state.autoCollapseTimer = setTimeout(startCountdown, 180);
+        return;
+      }
+      state.autoCollapseTimer = setTimeout(() => {
+        if (state.active === card) setInfoCollapsed(card, true);
+      }, 2000);
+    };
+    startCountdown();
   }
 
   function paintSoundButtons() {
@@ -325,6 +352,7 @@ export async function renderFeed(root) {
 
   function activate(card) {
     if (state.active === card) return;
+    clearTimeout(state.autoCollapseTimer);
     if (state.active) state.active.classList.add('is-hints-hidden');
     state.active = card;
     $$('.card', scroll).forEach((node) => node.classList.toggle('is-active', node === card));
@@ -340,8 +368,10 @@ export async function renderFeed(root) {
       video.muted = !soundOn;
       video.play().catch(() => {});
     }
+    setInfoCollapsed(card, false);
     syncDock(card);
     showRailHints(card);
+    scheduleAutoCollapse(card);
     reportView(card);
   }
 
@@ -476,6 +506,7 @@ export async function renderFeed(root) {
     clearTimeout(state.hintTimer);
     clearTimeout(state.hintWaitTimer);
     clearTimeout(state.hintLifeTimer);
+    clearTimeout(state.autoCollapseTimer);
     $$('video', scroll).forEach((video) => video.pause());
   };
 }

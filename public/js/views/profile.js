@@ -139,6 +139,7 @@ export async function renderMe(root) {
             <div class="form-error" data-role="error" hidden></div>
             <button class="btn" type="submit">Сохранить</button>
             <button class="link" type="button" data-action="rules" style="display:block;margin:12px auto 0;font-size:12px">${salesEnabled ? 'Тур по PARAHUB и тарифы' : 'Тур по PARAHUB'}</button>
+            <p class="form-note" style="margin-top:10px"><a href="https://t.me/parahub_app" target="_blank" rel="noopener"><b>Удобнее в Telegram?</b> Открыть бота @parahub_app</a></p>
             <p class="form-note" style="margin-top:10px"><a href="https://t.me/parahub_app?start=report" target="_blank" rel="noopener">Что-то не работает? Написать в поддержку в Telegram</a></p>
             <p class="form-note legal-links">
               <a href="/legal/offer" target="_blank" rel="noopener">Публичная оферта</a>

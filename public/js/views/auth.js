@@ -1,32 +1,18 @@
 import { ApiError, api } from '../api.js';
 import { refreshMe, rerender, store } from '../store.js';
-import { avatar, closeSheet, el, esc, icon, openSheet, toast } from '../ui.js';
+import { closeSheet, el, esc, icon, openSheet, toast } from '../ui.js';
 import { legalCheckboxesHTML, readLegalConsents, allLegalConsentsGiven, openCurrentUserLegalGate } from './legal.js';
 
-const DEMO_ACCOUNTS = [
-  {
-    email: 'demo@parahub.app',
-    name: 'Алекс',
-    hint: 'Лента и лайки бесплатно, сообщения закрыты',
-    premium: false,
-  },
-  {
-    email: 'plus@parahub.app',
-    name: 'Даниэль',
-    hint: 'PARAHUB+ — переписка открыта',
-    premium: true,
-  },
-];
-
-export function openAuth({ mode = 'login', onSuccess = null, hint = '' } = {}) {
+export function openAuth({ mode = 'login', onSuccess = null, onClose = null, hint = '' } = {}) {
   let currentMode = mode;
   const welcomeDays = store.rules?.welcomeDays || 7;
 
   const node = el(`
     <section class="sheet sheet--auth">
       <div class="sheet__handle"></div>
-      <div class="sheet__head">
-        <h2 class="sheet__title">${icon('sparkles')} PARAHUB</h2>
+      <div class="sheet__head auth__head">
+        <button class="auth__close" type="button" aria-label="Закрыть окно входа">${icon('close')}</button>
+        <h2 class="auth__brand"><img src="/img/logo.svg" alt="PARAHUB" /></h2>
         <p class="sheet__sub">
           ${esc(hint || `Смотрите видео и лайкайте бесплатно. Новым аккаунтам — ${welcomeDays} дней PARAHUB+ в подарок.`)}
         </p>
@@ -43,25 +29,12 @@ export function openAuth({ mode = 'login', onSuccess = null, hint = '' } = {}) {
           <button type="button" data-mode="register">Регистрация</button>
         </div>
         <div data-role="form"></div>
-        <div class="demo-logins">
-          <div class="demo-logins__title">Быстрый вход в демо</div>
-          ${DEMO_ACCOUNTS.map(
-            (account) => `
-            <button class="demo-login" type="button" data-demo="${esc(account.email)}">
-              ${avatar({ name: account.name }, { size: 34 })}
-              <span class="demo-login__text">
-                <b>${esc(account.name)}${account.premium ? ' · PARAHUB+' : ''}</b>
-                <span>${esc(account.hint)}</span>
-              </span>
-              ${icon('back')}
-            </button>`,
-          ).join('')}
-        </div>
       </div>
     </section>
   `);
 
-  openSheet(node);
+  openSheet(node, { onClose });
+  node.querySelector('.auth__close').addEventListener('click', () => closeSheet());
 
   const formHost = node.querySelector('[data-role="form"]');
   const modeButtons = [...node.querySelectorAll('[data-mode]')];
@@ -256,26 +229,6 @@ export function openAuth({ mode = 'login', onSuccess = null, hint = '' } = {}) {
       }
     });
   }
-
-  node.querySelectorAll('[data-demo]').forEach((button) => {
-    button.addEventListener('click', async () => {
-      button.disabled = true;
-      try {
-        await api.post('/api/auth/login', { email: button.dataset.demo, password: 'parahub123' });
-        await refreshMe();
-        closeSheet();
-        toast(`Вы вошли как ${button.querySelector('b').textContent}`, 'ok');
-        rerender();
-        onSuccess?.();
-        if (store.legal?.needsAcceptance) {
-          setTimeout(() => openCurrentUserLegalGate({ onAccepted: () => rerender() }), 260);
-        }
-      } catch (error) {
-        toast(error.message || 'Демо-аккаунт недоступен — запустите seed', 'error', 3600);
-        button.disabled = false;
-      }
-    });
-  });
 
   setMode(currentMode);
   return node;

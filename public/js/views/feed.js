@@ -30,7 +30,7 @@ export async function renderFeed(root) {
         ${
           store.me
             ? `<button class="icon-btn" data-action="me" aria-label="Мой профиль" style="padding:0;border-radius:50%">${avatar(store.me, { size: 34 })}</button>`
-            : `<button class="pill pill--grad" data-action="login">Войти</button>`
+            : ''
         }
       </header>
       <div class="scroll-hint" aria-hidden="true">
@@ -71,7 +71,6 @@ export async function renderFeed(root) {
   store.feed.nextCursor = null;
 
   root.querySelector('[data-action="filters"]').addEventListener('click', () => openFilters(applyFilters));
-  root.querySelector('[data-action="login"]')?.addEventListener('click', () => openAuth({}));
   root.querySelector('[data-action="me"]')?.addEventListener('click', () => navigate('/me'));
 
   function applyFilters(next) {

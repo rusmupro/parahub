@@ -642,25 +642,6 @@ h3,
   font-weight: 600;
 }
 
-.demo-logins {
-  border-top: 2px dashed var(--line);
-}
-
-.demo-logins__title {
-  color: var(--muted);
-}
-
-.demo-login {
-  border: 2px solid var(--ink);
-  background: var(--paper);
-  box-shadow: 2px 2px 0 var(--ink);
-}
-
-.demo-login:hover {
-  background: var(--yellow);
-  border-color: var(--ink);
-}
-
 .paywall-hero {
   border: 2px solid var(--ink);
   background: var(--yellow);
@@ -3338,5 +3319,72 @@ html.is-telegram .tabbar {
 
   .tour__gift b {
     font-size: 14px;
+  }
+}
+
+/* ---------- login sheet: official logo + dismiss control ---------- */
+
+.auth__head {
+  position: relative;
+  padding-top: 16px;
+}
+
+.auth__brand {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 9px 13px;
+  border-radius: 15px;
+  background: var(--ink);
+  box-shadow: 4px 4px 0 var(--accent);
+  transform: rotate(-1deg);
+}
+
+.auth__brand img {
+  display: block;
+  width: 174px;
+  height: auto;
+}
+
+.auth__close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper-hi);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  cursor: pointer;
+}
+
+.auth__close:hover,
+.auth__close:focus-visible {
+  background: var(--yellow);
+}
+
+.auth__close svg {
+  width: 17px;
+  height: 17px;
+}
+
+@media (max-width: 380px) {
+  .auth__brand {
+    padding: 8px 11px;
+  }
+
+  .auth__brand img {
+    width: 156px;
+  }
+
+  .auth__close {
+    top: 12px;
+    right: 12px;
+    width: 34px;
+    height: 34px;
   }
 }

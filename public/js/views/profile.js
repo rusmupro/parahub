@@ -22,17 +22,23 @@ export async function renderMe(root) {
   if (!store.me) {
     root.innerHTML = `
       <section class="screen screen--profile">
-        <header class="hdr"><h1>Моя анкета</h1></header>
+        <header class="hdr"><h1>Анкета</h1></header>
         <div class="scroll">
-          <div class="empty">
+          <div class="empty empty--soft">
             <span class="empty__icon">${icon('user')}</span>
-            <h3>Вы ещё не в PARAHUB</h3>
-            <p>Смотрите ленту анонимно или создайте анкету — это бесплатно.</p>
-            <button class="btn" data-action="login" style="max-width:230px;margin-top:8px">Войти</button>
+            <h3>Вход в анкету</h3>
+            <p>Войдите или создайте аккаунт — анкета откроется сразу после входа.</p>
           </div>
         </div>
       </section>`;
-    root.querySelector('[data-action="login"]').addEventListener('click', () => openAuth({}));
+    if (!document.querySelector('.sheet--auth')) {
+      openAuth({
+        hint: 'Войдите или создайте аккаунт — анкета откроется сразу после входа.',
+        onClose: () => {
+          if (!store.me) navigate('/feed');
+        },
+      });
+    }
     return;
   }
 

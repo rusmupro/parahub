@@ -16,8 +16,8 @@ import { openAuth } from './auth.js';
 import { openPaywall } from './paywall.js';
 import { openShareSheet } from '../share.js';
 
-/** Sound preference survives card switches, but autoplay always starts muted. */
-let soundOn = false;
+/** Sound preference survives card switches and starts enabled on every visit. */
+let soundOn = true;
 
 export async function renderFeed(root) {
   root.innerHTML = `
@@ -51,6 +51,8 @@ export async function renderFeed(root) {
     hintLifeTimer: 0,
     autoCollapseTimer: 0,
     foldHintTimer: 0,
+    soundBlocked: false,
+    ignoreTapUntil: 0,
   };
   const infoResize =
     'ResizeObserver' in window
@@ -156,27 +158,66 @@ export async function renderFeed(root) {
   }
 
   function paintSoundButtons() {
-    const label = soundOn ? 'Выключить звук' : 'Включить звук';
+    const audible = soundOn && !state.soundBlocked;
+    const label = audible ? 'Выключить звук' : 'Включить звук';
     scroll.querySelectorAll('[data-action="sound"]').forEach((button) => {
       button.setAttribute('aria-label', label);
-      button.setAttribute('aria-pressed', String(soundOn));
+      button.setAttribute('aria-pressed', String(audible));
       const iconHost = button.querySelector('[data-role="sound-icon"]');
-      if (iconHost) iconHost.innerHTML = icon(soundOn ? 'volume' : 'mute');
+      if (iconHost) iconHost.innerHTML = icon(audible ? 'volume' : 'mute');
       const labelHost = button.querySelector('[data-role="sound-label"]');
       if (labelHost) labelHost.textContent = label;
     });
   }
 
+  function handlePlayFailure(video, error) {
+    if (error?.name !== 'NotAllowedError' || !soundOn || state.active?.querySelector('video') !== video) return;
+    // Unmuted autoplay was blocked. Let the video keep playing muted, and
+    // enable sound automatically on the first real touch/click/key press.
+    state.soundBlocked = true;
+    video.muted = true;
+    paintSoundButtons();
+    video.play().catch(() => {});
+  }
+
+  function startVideo(video) {
+    if (!video) return;
+    video.muted = !soundOn;
+    const attempt = video.play();
+    if (attempt?.catch) attempt.catch((error) => handlePlayFailure(video, error));
+  }
+
   function toggleSound() {
-    soundOn = !soundOn;
+    const audible = soundOn && !state.soundBlocked;
+    soundOn = !audible;
+    state.soundBlocked = false;
     if (state.active) {
       const video = state.active.querySelector('video');
       if (video) {
         video.muted = !soundOn;
-        if (soundOn) video.play().catch(() => {});
+        if (soundOn) startVideo(video);
       }
     }
     paintSoundButtons();
+  }
+
+  function unlockSound(event) {
+    if (!state.soundBlocked || !soundOn || !state.active) return;
+    if (document.querySelector('.splash, .intro, #sheet-root.is-open')) return;
+    if (event?.target?.closest?.('[data-action="sound"]')) return;
+    const video = state.active.querySelector('video');
+    if (!video) return;
+    state.soundBlocked = false;
+    state.ignoreTapUntil = Date.now() + 1200;
+    video.muted = false;
+    paintSoundButtons();
+    const attempt = video.play();
+    if (attempt?.catch) attempt.catch((error) => handlePlayFailure(video, error));
+  }
+
+  const soundUnlockEvents = ['pointerdown', 'touchstart', 'keydown', 'wheel'];
+  for (const name of soundUnlockEvents) {
+    document.addEventListener(name, unlockSound, { capture: true, passive: true });
   }
 
   function cardFor(item) {
@@ -185,6 +226,7 @@ export async function renderFeed(root) {
     const premium = isPremium();
     const own = Boolean(item.isOwn);
     const canMessage = !own && premium && Boolean(store.me);
+    const audible = soundOn && !state.soundBlocked;
 
     const node = el(`
       <article class="card is-hints-hidden${own ? ' is-own' : ''}" data-user="${esc(user.id)}">
@@ -201,9 +243,9 @@ export async function renderFeed(root) {
           ></video>
           <div class="card__progress"><i></i></div>
           <div class="card__rail">
-            <button class="rail-btn" type="button" data-action="sound" aria-label="${soundOn ? 'Выключить звук' : 'Включить звук'}" aria-pressed="${soundOn}">
-              <span class="rail-btn__icon" data-role="sound-icon">${icon(soundOn ? 'volume' : 'mute')}</span>
-              <span class="rail-btn__hint" data-role="sound-label">${soundOn ? 'Выключить звук' : 'Включить звук'}</span>
+            <button class="rail-btn" type="button" data-action="sound" aria-label="${audible ? 'Выключить звук' : 'Включить звук'}" aria-pressed="${audible}">
+              <span class="rail-btn__icon" data-role="sound-icon">${icon(audible ? 'volume' : 'mute')}</span>
+              <span class="rail-btn__hint" data-role="sound-label">${audible ? 'Выключить звук' : 'Включить звук'}</span>
             </button>
             <button class="rail-btn" type="button" data-action="share" aria-label="Поделиться">
               <span class="rail-btn__icon">${icon('share')}</span>
@@ -268,6 +310,7 @@ export async function renderFeed(root) {
     let tapTimer = 0;
     node.addEventListener('click', (event) => {
       if (event.target.closest('button')) return;
+      if (state.ignoreTapUntil > Date.now()) return;
       const now = Date.now();
       if (now - lastTap < 320) {
         clearTimeout(tapTimer);
@@ -379,8 +422,7 @@ export async function renderFeed(root) {
         video.src = video.dataset.src;
         video.load();
       }
-      video.muted = !soundOn;
-      video.play().catch(() => {});
+      startVideo(video);
     }
     setInfoCollapsed(card, false);
     syncDock(card);
@@ -545,6 +587,9 @@ export async function renderFeed(root) {
   }
 
   return () => {
+    for (const name of soundUnlockEvents) {
+      document.removeEventListener(name, unlockSound, { capture: true });
+    }
     io.disconnect();
     loader.disconnect();
     infoResize?.disconnect();

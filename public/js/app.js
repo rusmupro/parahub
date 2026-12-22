@@ -12,6 +12,7 @@ import { playSplash } from './views/splash.js';
 import { openAuth, openOAuthComplete } from './views/auth.js';
 import { openLegalGate, openCurrentUserLegalGate } from './views/legal.js';
 import { registerServiceWorker } from './pwa.js';
+import { initInstallBanner } from './installBanner.js';
 import { initTelegram, syncTelegramBackButton } from './telegram.js';
 
 const view = document.getElementById('view');
@@ -166,6 +167,7 @@ async function loadUnread() {
 async function start() {
   const telegram = await initTelegram();
   registerServiceWorker();
+  initInstallBanner();
 
   // referral links look like /?ref=PH7K2M9Q — remember the code until sign-up
   const refFromUrl = new URLSearchParams(location.search).get('ref');

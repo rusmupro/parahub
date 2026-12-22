@@ -6,6 +6,7 @@ import {
   promptInstall,
   registerServiceWorker,
 } from './pwa.js';
+import { initInstallBanner } from './installBanner.js';
 
 /* ---------- icons (same bespoke PARAHUB set as the app) ---------- */
 document.querySelectorAll('[data-icon]').forEach((node) => {
@@ -148,3 +149,4 @@ for (const button of installButtons) {
 
 /* ---------- service worker: makes the app installable + offline shell ---------- */
 registerServiceWorker();
+initInstallBanner();

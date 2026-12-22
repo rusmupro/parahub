@@ -1,5 +1,5 @@
 /* PARAHUB service worker: makes the app installable and lets the shell open offline. */
-const VERSION = 'parahub-shell-v43';
+const VERSION = 'parahub-shell-v44';
 const CACHE = `parahub-${VERSION}`;
 
 const APP_SHELL = [
@@ -7,10 +7,12 @@ const APP_SHELL = [
   '/manifest.webmanifest',
   '/css/styles.css',
   '/css/app-light.css',
+  '/css/pwa-install.css',
   '/fonts/montserrat-ph.ttf',
   '/js/api.js',
   '/js/accountMerge.js',
   '/js/camera.js',
+  '/js/installBanner.js',
   '/js/app.js',
   '/js/icons.js',
   '/js/router.js',

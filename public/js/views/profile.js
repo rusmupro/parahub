@@ -20,6 +20,7 @@ import { openShareSheet } from '../share.js';
 import { openAccountMergeSheet } from '../accountMerge.js';
 import { openPhoneCamera, planPortraitRecording } from '../camera.js';
 import { presenceHtml } from '../presence.js';
+import { sharedInterests } from '../compatibility.js';
 
 export async function renderMe(root) {
   if (!store.me) {
@@ -744,6 +745,7 @@ export async function renderUser(root, id) {
 
   const user = data.user;
   const video = data.video;
+  const shared = sharedInterests(store.me, user);
   let liked = data.liked;
   let likesCount = user.likesCount;
 
@@ -762,9 +764,9 @@ export async function renderUser(root, id) {
         </div>
         <div class="profile-hero" style="padding-top:0">
           ${avatar(user, { size: 72 })}
-          <h2>${esc(user.name)}, ${esc(user.age)}</h2>
+          <h2>${esc(user.name)}, ${esc(user.age)}${video?.moderationStatus === 'approved' ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}</h2>
           <p>${esc(user.city)} · ${esc(user.job || 'Работа не указана')}${presenceHtml(user, 'profile-presence') ? ` · ${presenceHtml(user, 'profile-presence')}` : ''}</p>
-          <div class="chips">${(user.interests || []).map((interest) => `<span class="chip">${esc(interest)}</span>`).join('')}</div>
+          <div class="chips">${shared.length ? `<span class="shared-chip" title="Общие интересы">${icon('sparkles')} Общие интересы: ${esc(shared.slice(0, 3).join(', '))}</span>` : ''}${(user.interests || []).map((interest) => `<span class="chip">${esc(interest)}</span>`).join('')}</div>
         </div>
         <div class="user-actions">
           <button class="btn ${liked ? 'btn--ghost' : ''}" type="button" data-action="like">

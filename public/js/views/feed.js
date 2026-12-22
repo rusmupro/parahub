@@ -16,6 +16,7 @@ import { openAuth } from './auth.js';
 import { openPaywall } from './paywall.js';
 import { openShareSheet } from '../share.js';
 import { presenceHtml } from '../presence.js';
+import { sharedInterests } from '../compatibility.js';
 
 /** Sound preference survives card switches and starts enabled on every visit. */
 let soundOn = true;
@@ -228,6 +229,8 @@ export async function renderFeed(root) {
     const own = Boolean(item.isOwn);
     const canMessage = !own && premium && Boolean(store.me);
     const audible = soundOn && !state.soundBlocked;
+    const shared = sharedInterests(store.me, user);
+    const videoVerified = video?.moderationStatus === 'approved';
 
     const node = el(`
       <article class="card is-hints-hidden${own ? ' is-own' : ''}" data-user="${esc(user.id)}">
@@ -270,7 +273,7 @@ export async function renderFeed(root) {
         <div class="card__info">
           ${own ? `<span class="card__own">${icon('user')}твоя анкета</span>` : ''}
           <div class="card__head">
-            <h2 class="card__name">${esc(user.name)}, ${esc(user.age)}</h2>
+            <h2 class="card__name">${esc(user.name)}, ${esc(user.age)}${videoVerified ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}</h2>
             <button class="card__fold" type="button" data-action="toggle-info" aria-expanded="true" aria-label="Свернуть описание">
               <span class="card__fold-word">Свернуть</span>
               <span class="card__fold-icon" aria-hidden="true">${icon('back')}</span>
@@ -279,6 +282,7 @@ export async function renderFeed(root) {
           <p class="card__sub">${icon('pin')}${esc(user.city || 'Город не указан')}${user.job ? ` · ${esc(user.job)}` : ''}${presenceHtml(user, 'card__presence') ? ` · ${presenceHtml(user, 'card__presence')}` : ''}</p>
           ${user.bio ? `<p class="card__bio">${esc(user.bio)}</p>` : ''}
           <div class="card__chips">
+            ${shared.length ? `<span class="shared-chip" title="Общие интересы">${icon('sparkles')} Общие интересы: ${esc(shared.slice(0, 3).join(', '))}</span>` : ''}
             ${(user.interests || [])
               .slice(0, 3)
               .map((interest) => `<span class="chip">${esc(interest)}</span>`)

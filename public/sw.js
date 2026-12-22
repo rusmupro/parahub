@@ -1,5 +1,5 @@
 /* PARAHUB service worker: makes the app installable and lets the shell open offline. */
-const VERSION = 'parahub-shell-v49';
+const VERSION = 'parahub-shell-v50';
 const CACHE = `parahub-${VERSION}`;
 
 const APP_SHELL = [
@@ -14,6 +14,7 @@ const APP_SHELL = [
   '/js/camera.js',
   '/js/installBanner.js',
   '/js/presence.js',
+  '/js/compatibility.js',
   '/js/app.js',
   '/js/icons.js',
   '/js/router.js',

@@ -33,12 +33,37 @@ export async function renderFeed(root) {
             : `<button class="pill pill--grad" data-action="login">Войти</button>`
         }
       </header>
+      <div class="scroll-hint" aria-hidden="true">
+        <svg class="scroll-hint__arrow" viewBox="0 0 34 64" focusable="false">
+          <path d="M17 59C4 45 29 29 17 7" />
+          <path d="M3 22 17 4l14 20" />
+        </svg>
+        <span class="scroll-hint__word">листай вверх</span>
+      </div>
       <div class="feed-scroll" id="feed"></div>
     </section>
   `;
 
   const scroll = root.querySelector('#feed');
-  const state = { loading: false, done: false, active: null, viewed: new Set(), observer: null };
+  const state = {
+    loading: false,
+    done: false,
+    active: null,
+    viewed: new Set(),
+    observer: null,
+    hintTimer: 0,
+    hintWaitTimer: 0,
+    hintLifeTimer: 0,
+  };
+  const infoResize =
+    'ResizeObserver' in window
+      ? new ResizeObserver((entries) => {
+          for (const entry of entries) {
+            const card = entry.target.closest('.card');
+            if (card) syncDock(card);
+          }
+        })
+      : null;
 
   // every visit starts from a clean feed so the cursor never continues mid-list
   store.feed.items = [];
@@ -52,10 +77,72 @@ export async function renderFeed(root) {
     store.feed.filters = next;
     state.done = false;
     state.active = null;
+    clearTimeout(state.hintTimer);
     store.feed.items = [];
     store.feed.nextCursor = null;
     scroll.innerHTML = '';
     loadPage();
+  }
+
+  function showRailHints(card, ms = 2000) {
+    if (!card) return;
+    card.classList.remove('is-hints-hidden');
+    clearTimeout(state.hintTimer);
+    const startCountdown = () => {
+      if (!card.isConnected) return;
+      if (
+        !document.documentElement.dataset.parahubBoot ||
+        document.querySelector('.splash, .intro, #sheet-root.is-open')
+      ) {
+        state.hintTimer = setTimeout(startCountdown, 180);
+        return;
+      }
+      state.hintTimer = setTimeout(() => {
+        if (state.active === card) card.classList.add('is-hints-hidden');
+      }, ms);
+    };
+    startCountdown();
+  }
+
+  function syncDock(card) {
+    const info = card.querySelector('.card__info');
+    if (!info) return;
+    card.style.setProperty('--dock-h', `${info.offsetHeight}px`);
+  }
+
+  function toggleInfo(card) {
+    const fold = card.querySelector('[data-action="toggle-info"]');
+    const word = fold?.querySelector('.card__fold-word');
+    const collapsed = card.classList.toggle('is-collapsed');
+    fold?.setAttribute('aria-expanded', String(!collapsed));
+    fold?.setAttribute('aria-label', collapsed ? 'Показать описание' : 'Свернуть описание');
+    if (word) word.textContent = collapsed ? 'Показать' : 'Свернуть';
+    syncDock(card);
+  }
+
+  function paintSoundButtons() {
+    const label = soundOn ? 'Выключить звук' : 'Включить звук';
+    scroll.querySelectorAll('[data-action="sound"]').forEach((button) => {
+      button.setAttribute('aria-label', label);
+      button.setAttribute('aria-pressed', String(soundOn));
+      const iconHost = button.querySelector('[data-role="sound-icon"]');
+      if (iconHost) iconHost.innerHTML = icon(soundOn ? 'volume' : 'mute');
+      const labelHost = button.querySelector('[data-role="sound-label"]');
+      if (labelHost) labelHost.textContent = label;
+    });
+  }
+
+  function toggleSound() {
+    soundOn = !soundOn;
+    if (state.active) {
+      const video = state.active.querySelector('video');
+      if (video) {
+        video.muted = !soundOn;
+        if (soundOn) video.play().catch(() => {});
+      }
+    }
+    paintSoundButtons();
+    if (state.active) showRailHints(state.active, 1800);
   }
 
   function cardFor(item) {
@@ -65,7 +152,7 @@ export async function renderFeed(root) {
     const canMessage = premium && Boolean(store.me);
 
     const node = el(`
-      <article class="card" data-user="${esc(user.id)}">
+      <article class="card is-hints-hidden" data-user="${esc(user.id)}">
         <div class="card__stage">
           ${video?.poster ? `<img class="card__poster" src="${esc(video.poster)}" alt="" />` : ''}
           <video
@@ -79,22 +166,32 @@ export async function renderFeed(root) {
           ></video>
           <div class="card__progress"><i></i></div>
           <div class="card__rail">
+            <button class="rail-btn" type="button" data-action="sound" aria-label="${soundOn ? 'Выключить звук' : 'Включить звук'}" aria-pressed="${soundOn}">
+              <span class="rail-btn__icon" data-role="sound-icon">${icon(soundOn ? 'volume' : 'mute')}</span>
+              <span class="rail-btn__label rail-btn__label--hint" data-role="sound-label">${soundOn ? 'Выключить звук' : 'Включить звук'}</span>
+            </button>
+            <button class="rail-btn" type="button" data-action="share" aria-label="Ссылка">
+              <span class="rail-btn__icon">${icon('share')}</span>
+              <span class="rail-btn__label rail-btn__label--hint">Ссылка</span>
+            </button>
+            <button class="rail-btn ${canMessage ? '' : 'rail-btn--locked'}" type="button" data-action="message" aria-label="Написать">
+              <span class="rail-btn__icon">${icon('message')}${canMessage ? '' : `<i class="rail-btn__lock">${icon('lock')}</i>`}</span>
+              <span class="rail-btn__label rail-btn__label--hint">Написать</span>
+            </button>
             <button class="rail-btn ${item.liked ? 'is-liked' : ''}" type="button" data-action="like" aria-label="Нравится">
               <span class="rail-btn__icon">${icon('heart')}</span>
               <span class="rail-btn__label" data-role="likes">${fmtCount(user.likesCount)}</span>
             </button>
-            <button class="rail-btn" type="button" data-action="share" aria-label="Ссылка">
-              <span class="rail-btn__icon">${icon('share')}</span>
-              <span class="rail-btn__label">Ссылка</span>
-            </button>
-            <button class="rail-btn ${canMessage ? '' : 'rail-btn--locked'}" type="button" data-action="message" aria-label="Написать">
-              <span class="rail-btn__icon">${icon('message')}${canMessage ? '' : `<i class="rail-btn__lock">${icon('lock')}</i>`}</span>
-              <span class="rail-btn__label">Написать</span>
-            </button>
           </div>
         </div>
         <div class="card__info">
-          <h2 class="card__name">${esc(user.name)}, ${esc(user.age)}</h2>
+          <div class="card__head">
+            <h2 class="card__name">${esc(user.name)}, ${esc(user.age)}</h2>
+            <button class="card__fold" type="button" data-action="toggle-info" aria-expanded="true" aria-label="Свернуть описание">
+              <span class="card__fold-word">Свернуть</span>
+              <span class="card__fold-icon" aria-hidden="true">${icon('back')}</span>
+            </button>
+          </div>
           <p class="card__sub">${icon('pin')}${esc(user.city || 'Город не указан')}${user.job ? ` · ${esc(user.job)}` : ''}</p>
           ${user.bio ? `<p class="card__bio">${esc(user.bio)}</p>` : ''}
           <div class="card__chips">
@@ -126,6 +223,8 @@ export async function renderFeed(root) {
       button.addEventListener('click', () => startChat(item)),
     );
     node.querySelector('[data-action="share"]').addEventListener('click', () => share(item));
+    node.querySelector('[data-action="sound"]').addEventListener('click', toggleSound);
+    node.querySelector('[data-action="toggle-info"]').addEventListener('click', () => toggleInfo(node));
 
     // tap = play/pause, double tap = like
     let lastTap = 0;
@@ -226,6 +325,7 @@ export async function renderFeed(root) {
 
   function activate(card) {
     if (state.active === card) return;
+    if (state.active) state.active.classList.add('is-hints-hidden');
     state.active = card;
     $$('.card', scroll).forEach((node) => node.classList.toggle('is-active', node === card));
     const video = card.querySelector('video');
@@ -240,6 +340,8 @@ export async function renderFeed(root) {
       video.muted = !soundOn;
       video.play().catch(() => {});
     }
+    syncDock(card);
+    showRailHints(card);
     reportView(card);
   }
 
@@ -274,6 +376,8 @@ export async function renderFeed(root) {
   function addCard(item) {
     const node = cardFor(item);
     scroll.append(node);
+    syncDock(node);
+    infoResize?.observe(node.querySelector('.card__info'));
     io.observe(node);
     return node;
   }
@@ -344,9 +448,34 @@ export async function renderFeed(root) {
 
   await loadPage();
 
+  const scrollHint = root.querySelector('.scroll-hint');
+  if (!scrollHint || !store.feed.items.length) {
+    scrollHint?.remove();
+  } else {
+    const waitForFeedVisible = () => {
+      if (!scrollHint.isConnected) return;
+      const overlay = document.querySelector('.splash, .intro, #sheet-root.is-open');
+      if (!document.documentElement.dataset.parahubBoot || overlay) {
+        state.hintWaitTimer = setTimeout(waitForFeedVisible, 200);
+        return;
+      }
+      scrollHint.classList.add('is-live');
+      scroll.classList.add('is-opening');
+      state.hintLifeTimer = setTimeout(() => {
+        scrollHint.classList.add('is-hidden');
+        setTimeout(() => scrollHint.remove(), 420);
+      }, 3000);
+    };
+    waitForFeedVisible();
+  }
+
   return () => {
     io.disconnect();
     loader.disconnect();
+    infoResize?.disconnect();
+    clearTimeout(state.hintTimer);
+    clearTimeout(state.hintWaitTimer);
+    clearTimeout(state.hintLifeTimer);
     $$('video', scroll).forEach((video) => video.pause());
   };
 }

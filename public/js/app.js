@@ -187,6 +187,7 @@ async function start() {
 
   // launch branding on every load, then the rules screen (once per session)
   await playSplash();
+  document.documentElement.dataset.parahubBoot = '1';
 
   // Telegram gives us signed initData on launch, but the first launch must not
   // create an account before the person confirms the three separate consents.

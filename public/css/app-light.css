@@ -3902,3 +3902,19 @@ html.is-telegram .tabbar {
     animation: none;
   }
 }
+
+/* Back lives in the bottom bar, before the message field and media tools. */
+.composer--locked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.composer--locked .composer-lock {
+  flex: 1;
+  min-width: 0;
+}
+
+.composer--locked .composer__tool {
+  align-self: center;
+}

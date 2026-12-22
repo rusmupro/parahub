@@ -1,5 +1,5 @@
 /* PARAHUB service worker: makes the app installable and lets the shell open offline. */
-const VERSION = 'parahub-shell-v21';
+const VERSION = 'parahub-shell-v22';
 const CACHE = `parahub-${VERSION}`;
 
 const APP_SHELL = [

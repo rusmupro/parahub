@@ -176,7 +176,6 @@ export async function renderChat(root, conversationId) {
   root.innerHTML = `
     <section class="screen screen--chat">
       <header class="chat-hdr">
-        <button class="icon-btn" type="button" data-action="back" aria-label="Назад">${icon('back')}</button>
         <div data-role="avatar"></div>
         <div>
           <div class="chat-hdr__name" data-role="name">Загрузка…</div>
@@ -197,8 +196,6 @@ export async function renderChat(root, conversationId) {
   let lastId = null;
   let canMessage = false;
   let composerMode = null;
-
-  root.querySelector('[data-action="back"]').addEventListener('click', () => navigate('/chats'));
 
   async function load({ initial = false } = {}) {
     try {
@@ -332,12 +329,14 @@ export async function renderChat(root, conversationId) {
     if (canMessage) {
       composerHost.className = 'composer';
       composerHost.innerHTML = `
-        <button class="composer__tool" type="button" data-action="voice" aria-label="Записать голосовое сообщение" title="Голосовое до 1 минуты">${icon('mic')}</button>
+        <button class="composer__tool composer__back" type="button" data-action="back" aria-label="Назад">${icon('back')}</button>
         <input class="input" id="chat-input" type="text" maxlength="1000" placeholder="Сообщение…" autocomplete="off" />
+        <button class="composer__tool" type="button" data-action="voice" aria-label="Записать голосовое сообщение" title="Голосовое до 1 минуты">${icon('mic')}</button>
         <button class="composer__tool" type="button" data-action="circle" aria-label="Записать видео-кружок" title="Видео-кружок до 1 минуты">${icon('camera')}</button>
         <button class="composer__send" type="button" data-action="send" aria-label="Отправить">${icon('send')}</button>`;
       const input = composerHost.querySelector('#chat-input');
       const send = composerHost.querySelector('[data-action="send"]');
+      composerHost.querySelector('[data-action="back"]').addEventListener('click', () => navigate('/chats'));
       composerHost.querySelector('[data-action="voice"]').addEventListener('click', () => openVoiceRecorder());
       composerHost.querySelector('[data-action="circle"]').addEventListener('click', () => openCircleRecorder());
       send.addEventListener('click', () => submit());
@@ -350,6 +349,7 @@ export async function renderChat(root, conversationId) {
     } else {
       composerHost.className = 'composer composer--locked';
       composerHost.innerHTML = `
+        <button class="composer__tool composer__back" type="button" data-action="back" aria-label="Назад">${icon('back')}</button>
         <div class="composer-lock">
           <span class="composer-lock__icon">${icon('lock')}</span>
           <span class="composer-lock__text"><b>Сообщения — в PARAHUB+</b>Читать можно бесплатно, отвечать — по подписке</span>
@@ -358,6 +358,7 @@ export async function renderChat(root, conversationId) {
       composerHost.querySelector('[data-action="paywall"]').addEventListener('click', () =>
         openPaywall({ reason: 'messages', onSuccess: () => load() }),
       );
+      composerHost.querySelector('[data-action="back"]').addEventListener('click', () => navigate('/chats'));
     }
   }
 

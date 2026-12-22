@@ -583,6 +583,7 @@ export async function renderChat(root, conversationId) {
       const label = facing === 'environment' ? 'Включить фронтальную камеру' : 'Включить заднюю камеру';
       flipBtn.setAttribute('aria-label', label);
       flipBtn.title = label;
+      previewEl.classList.toggle('is-mirrored', facing === 'user');
     }
 
     async function openCamera(mode) {
@@ -592,6 +593,11 @@ export async function renderChat(root, conversationId) {
         return;
       }
       const actual = nextStream.getVideoTracks()[0]?.getSettings?.().facingMode;
+      const track = nextStream.getVideoTracks()[0];
+      const zoom = track?.getCapabilities?.().zoom;
+      if (zoom && Number.isFinite(zoom.min) && zoom.min !== 1) {
+        track.applyConstraints({ advanced: [{ zoom: zoom.min }] }).catch(() => {});
+      }
       facing = actual === 'environment' || actual === 'user' ? actual : mode;
       stream = nextStream;
       previewEl.srcObject = stream;

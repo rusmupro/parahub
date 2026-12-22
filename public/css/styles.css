@@ -4454,6 +4454,8 @@ svg {
   position: relative;
 
   width: 100%;
+  width: min(100%, calc(58vh * 9 / 16));
+  margin-inline: auto;
 
   aspect-ratio: 9 / 16;
 
@@ -4477,7 +4479,13 @@ svg {
 
   height: 100%;
 
-  object-fit: cover;
+  object-fit: contain;
+
+}
+
+.recorder video.is-mirrored {
+
+  transform: scaleX(-1);
 
 }
 

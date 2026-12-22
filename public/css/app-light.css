@@ -4039,6 +4039,9 @@ html.is-telegram .tabbar {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.circle-rec__preview.is-mirrored {
   transform: scaleX(-1);
 }
 

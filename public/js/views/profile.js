@@ -309,10 +309,16 @@ export async function renderMe(root) {
       const label = facing === 'environment' ? 'Включить фронтальную камеру' : 'Включить заднюю камеру';
       switchBtn.setAttribute('aria-label', label);
       switchBtn.title = label;
+      videoEl.classList.toggle('is-mirrored', facing === 'user');
     }
 
     async function startPreview(mode) {
       const nextStream = await navigator.mediaDevices.getUserMedia(cameraConstraints(mode));
+      const track = nextStream.getVideoTracks()[0];
+      const zoom = track?.getCapabilities?.().zoom;
+      if (zoom && Number.isFinite(zoom.min) && zoom.min !== 1) {
+        track.applyConstraints({ advanced: [{ zoom: zoom.min }] }).catch(() => {});
+      }
       const actual = nextStream.getVideoTracks()[0]?.getSettings?.().facingMode;
       facing = actual === 'environment' || actual === 'user' ? actual : mode;
       stream = nextStream;

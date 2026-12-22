@@ -6,7 +6,7 @@ import { renderFeed } from './views/feed.js';
 import { renderChats, renderChat } from './views/chats.js';
 import { renderMe, renderUser } from './views/profile.js';
 import { renderLikes } from './views/likes.js';
-import { maybeShowIntro } from './views/intro.js';
+import { introIsHidden, maybeShowIntro } from './views/intro.js';
 import { playSplash } from './views/splash.js';
 import { openAuth, openOAuthComplete } from './views/auth.js';
 import { openLegalGate, openCurrentUserLegalGate } from './views/legal.js';
@@ -185,8 +185,8 @@ async function start() {
   on('unread', () => updateUnreadBadge());
   on('me', () => loadUnread());
 
-  // launch branding on every load, then the rules screen (once per session)
-  await playSplash();
+  // launch branding on every load, unless the welcome sequence was switched off
+  if (!introIsHidden()) await playSplash();
   document.documentElement.dataset.parahubBoot = '1';
 
   // Telegram gives us signed initData on launch, but the first launch must not

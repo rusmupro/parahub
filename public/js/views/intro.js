@@ -6,7 +6,7 @@ import { openAuth } from './auth.js';
 const SEEN_KEY = 'parahub.intro.session.v1';
 const HIDE_KEY = 'parahub.intro.hidden.v1';
 
-function introIsHidden() {
+export function introIsHidden() {
   try {
     return localStorage.getItem(HIDE_KEY) === '1';
   } catch {

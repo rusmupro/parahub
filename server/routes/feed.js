@@ -36,6 +36,7 @@ export function registerFeedRoutes(router) {
     const ageMin = Number(url.searchParams.get('ageMin')) || 18;
     const ageMax = Number(url.searchParams.get('ageMax')) || 99;
     const sort = url.searchParams.get('sort') || 'for-you';
+    const activeToday = url.searchParams.get('activeToday') === '1';
 
     const where = [
       'u.age >= ?',
@@ -52,6 +53,10 @@ export function registerFeedRoutes(router) {
     if (['male', 'female', 'other'].includes(gender)) {
       where.push('u.gender = ?');
       whereParams.push(gender);
+    }
+    if (activeToday) {
+      where.push('u.last_seen_at >= ?');
+      whereParams.push(Date.now() - 24 * 60 * 60 * 1000);
     }
     if (user) {
       where.push('u.id != ?');
@@ -127,6 +132,7 @@ export function registerFeedRoutes(router) {
       items,
       nextCursor: rows.length === limit ? String(offset + limit) : null,
       sort,
+      activeToday,
       total: countFeed(where, whereParams),
     });
   });
@@ -189,6 +195,13 @@ export function registerFeedRoutes(router) {
       ),
       free: config.monetization.likesAreFree,
     });
+  });
+
+  router.post('/api/presence', async ({ res, user }) => {
+    const me = requireUser(user);
+    const at = now();
+    db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?').run(at, me.id);
+    sendJson(res, 200, { online: true, lastSeenAt: at });
   });
 
   router.post('/api/skips/:id', async ({ res, params, user }) => {

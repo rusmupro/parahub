@@ -15,6 +15,7 @@ import {
 import { openAuth } from './auth.js';
 import { openPaywall } from './paywall.js';
 import { openShareSheet } from '../share.js';
+import { presenceHtml } from '../presence.js';
 
 /** Sound preference survives card switches and starts enabled on every visit. */
 let soundOn = true;
@@ -275,7 +276,7 @@ export async function renderFeed(root) {
               <span class="card__fold-icon" aria-hidden="true">${icon('back')}</span>
             </button>
           </div>
-          <p class="card__sub">${icon('pin')}${esc(user.city || 'Город не указан')}${user.job ? ` · ${esc(user.job)}` : ''}</p>
+          <p class="card__sub">${icon('pin')}${esc(user.city || 'Город не указан')}${user.job ? ` · ${esc(user.job)}` : ''}${presenceHtml(user, 'card__presence') ? ` · ${presenceHtml(user, 'card__presence')}` : ''}</p>
           ${user.bio ? `<p class="card__bio">${esc(user.bio)}</p>` : ''}
           <div class="card__chips">
             ${(user.interests || [])
@@ -534,6 +535,7 @@ export async function renderFeed(root) {
     });
     if (f.city) params.set('city', f.city);
     if (f.gender) params.set('gender', f.gender);
+    if (f.activeToday) params.set('activeToday', '1');
     if (store.feed.nextCursor) params.set('cursor', store.feed.nextCursor);
 
     try {
@@ -711,6 +713,11 @@ function openFilters(onApply) {
             <button type="button" data-value="popular" class="${current.sort === 'popular' ? 'is-active' : ''}">Популярные</button>
           </div>
         </div>
+        <div class="field"><span>Кто в сети</span>
+          <button class="chip ${current.activeToday ? 'is-selected' : ''}" type="button" data-action="active-today" aria-pressed="${Boolean(current.activeToday)}">
+            ${icon('sparkles')} Активные сегодня
+          </button>
+        </div>
       </div>
       <div class="sheet__foot">
         <button class="btn" type="button" data-action="apply">Показать анкеты</button>
@@ -741,6 +748,13 @@ function openFilters(onApply) {
   bindSegmented('gender', 'gender');
   bindSegmented('sort', 'sort');
 
+  const activeTodayBtn = node.querySelector('[data-action="active-today"]');
+  activeTodayBtn.addEventListener('click', () => {
+    draft.activeToday = !draft.activeToday;
+    activeTodayBtn.classList.toggle('is-selected', draft.activeToday);
+    activeTodayBtn.setAttribute('aria-pressed', String(draft.activeToday));
+  });
+
   const ageMin = node.querySelector('[data-role="ageMin"]');
   const ageMax = node.querySelector('[data-role="ageMax"]');
   ageMin.addEventListener('change', () => {
@@ -764,6 +778,6 @@ function openFilters(onApply) {
   });
   node.querySelector('[data-action="reset"]').addEventListener('click', () => {
     closeSheet();
-    onApply({ city: '', gender: '', ageMin: 18, ageMax: 99, sort: 'for-you' });
+    onApply({ city: '', gender: '', ageMin: 18, ageMax: 99, sort: 'for-you', activeToday: false });
   });
 }

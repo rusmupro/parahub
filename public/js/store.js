@@ -22,7 +22,7 @@ export const store = {
     items: [],
     nextCursor: null,
     total: 0,
-    filters: { city: '', gender: '', ageMin: 18, ageMax: 99, sort: 'for-you' },
+    filters: { city: '', gender: '', ageMin: 18, ageMax: 99, sort: 'for-you', activeToday: false },
   },
 };
 

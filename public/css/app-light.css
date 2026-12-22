@@ -5096,3 +5096,38 @@ html.is-telegram .tabbar {
   outline: 2px solid var(--yellow);
   outline-offset: 2px;
 }
+
+.presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.presence i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #9b9e98;
+}
+
+.presence.is-online {
+  color: var(--ink);
+}
+
+.presence.is-online i {
+  background: #17a65b;
+  box-shadow: 0 0 0 3px rgba(23, 166, 91, 0.18);
+}
+
+.card__presence {
+  margin-left: 1px;
+}
+
+.profile-presence {
+  font-size: 11.5px;
+}

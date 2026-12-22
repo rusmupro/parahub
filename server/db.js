@@ -418,6 +418,7 @@ export function publicUser(row, viewerId) {
           .get(row.id, viewerId),
       )
     : false;
+  const lastSeenAt = Number(row.last_seen_at) || 0;
   return {
     id: row.id,
     name: row.name,
@@ -432,6 +433,8 @@ export function publicUser(row, viewerId) {
     likesCount: countLikes(row.id),
     liked,
     likesYou,
+    lastSeenAt,
+    online: lastSeenAt > 0 && Date.now() - lastSeenAt <= 2 * 60_000,
   };
 }
 

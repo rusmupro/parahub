@@ -19,6 +19,7 @@ import { showIntro } from './intro.js';
 import { openShareSheet } from '../share.js';
 import { openAccountMergeSheet } from '../accountMerge.js';
 import { openPhoneCamera, planPortraitRecording } from '../camera.js';
+import { presenceHtml } from '../presence.js';
 
 export async function renderMe(root) {
   if (!store.me) {
@@ -762,7 +763,7 @@ export async function renderUser(root, id) {
         <div class="profile-hero" style="padding-top:0">
           ${avatar(user, { size: 72 })}
           <h2>${esc(user.name)}, ${esc(user.age)}</h2>
-          <p>${esc(user.city)} · ${esc(user.job || 'Работа не указана')}</p>
+          <p>${esc(user.city)} · ${esc(user.job || 'Работа не указана')}${presenceHtml(user, 'profile-presence') ? ` · ${presenceHtml(user, 'profile-presence')}` : ''}</p>
           <div class="chips">${(user.interests || []).map((interest) => `<span class="chip">${esc(interest)}</span>`).join('')}</div>
         </div>
         <div class="user-actions">

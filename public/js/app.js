@@ -22,6 +22,20 @@ let cleanup = null;
 let renderToken = 0;
 let activeRoute = { tab: 'feed', fullscreen: false };
 
+let presenceTimer = 0;
+function pingPresence() {
+  if (!store.me || document.visibilityState === 'hidden') return;
+  api.post('/api/presence').catch(() => {});
+}
+
+function initPresence() {
+  pingPresence();
+  clearInterval(presenceTimer);
+  presenceTimer = window.setInterval(pingPresence, 60_000);
+  document.addEventListener('visibilitychange', pingPresence);
+  on('me', pingPresence);
+}
+
 function showWelcomeAfterAuth() {
   setTimeout(() => maybeShowIntro(), 400);
 }
@@ -224,6 +238,7 @@ async function start() {
 
   on('unread', () => updateUnreadBadge());
   on('me', () => loadUnread());
+  initPresence();
 
   // launch branding on every load, unless the welcome sequence was switched off
   if (!introIsHidden()) await playSplash();

@@ -153,8 +153,15 @@ export async function renderFeed(root) {
         return;
       }
       state.autoCollapseTimer = setTimeout(() => {
-        if (state.active === card) setInfoCollapsed(card, true);
-      }, 2000);
+        if (state.active !== card) return;
+        // The rail labels, the expanded profile panel and the fold hint all
+        // leave together after the same 3-second pause.
+        card.classList.add('is-hints-hidden');
+        setInfoCollapsed(card, true);
+        clearTimeout(state.foldHintTimer);
+        state.foldHintTimer = 0;
+        card.classList.add('is-fold-hint-hidden');
+      }, 3000);
     };
     startCountdown();
   }

@@ -44,6 +44,18 @@
       "short_name": "Симпатии",
       "url": "/app#/likes",
       "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Чаты",
+      "short_name": "Чаты",
+      "url": "/app#/chats",
+      "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Моя анкета",
+      "short_name": "Анкета",
+      "url": "/app#/me",
+      "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

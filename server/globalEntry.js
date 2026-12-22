@@ -9,7 +9,7 @@ export function globalAppUrl() {
   try {
     const logFile = process.env.PARAHUB_GLOBAL_TUNNEL_LOG || '/var/log/parahub-global.log';
     const log = fs.readFileSync(logFile, 'utf8');
-    const urls = log.match(/https:\/\/[a-z0-9.-]+\.(?:trycloudflare\.com|lhr\.life)/g);
+    const urls = log.match(/https:\/\/[a-z0-9.-]+\.(?:trycloudflare\.com|lhr\.life|ophl\.link)/g);
     if (urls?.length) return `${urls[urls.length - 1]}/app`;
   } catch {
     /* tunnel is optional */

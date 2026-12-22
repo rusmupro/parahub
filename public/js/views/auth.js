@@ -3,6 +3,7 @@ import { refreshMe, rerender, store } from '../store.js';
 import { closeSheet, el, esc, icon, openSheet, toast } from '../ui.js';
 import { legalCheckboxesHTML, readLegalConsents, allLegalConsentsGiven, openCurrentUserLegalGate } from './legal.js';
 import { openOnboarding } from '../onboarding.js';
+import { clearSignupSource, getSignupSource } from '../signupSource.js';
 
 export function openAuth({ mode = 'login', onSuccess = null, onClose = null, hint = '' } = {}) {
   let currentMode = mode;
@@ -195,8 +196,10 @@ export function openAuth({ mode = 'login', onSuccess = null, onClose = null, hin
             password: data.password,
             gender,
             ref: store.referralCode || undefined,
+            signupSource: getSignupSource() || 'website',
             legal: legalConsents,
           });
+          clearSignupSource();
           try {
             localStorage.removeItem('parahub.ref');
           } catch {

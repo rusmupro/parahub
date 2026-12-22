@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS users (
   moderated_at  INTEGER,
   moderated_by  TEXT,
   created_at    INTEGER NOT NULL,
-  last_seen_at  INTEGER NOT NULL
+  last_seen_at  INTEGER NOT NULL,
+  signup_source TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -205,6 +206,10 @@ if (!referralColumns.includes('rewarded_at')) {
   db.exec('ALTER TABLE referrals ADD COLUMN rewarded_at INTEGER');
 }
 
+if (!userColumns.includes('signup_source')) {
+  db.exec("ALTER TABLE users ADD COLUMN signup_source TEXT NOT NULL DEFAULT ''");
+}
+
 db.exec(`
 CREATE TABLE IF NOT EXISTS identities (
   id               TEXT PRIMARY KEY,
@@ -364,6 +369,15 @@ CREATE TABLE IF NOT EXISTS telegram_digest_subscriptions (
   created_at   INTEGER NOT NULL,
   last_sent_at INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS analytics_visits (
+  visitor_id TEXT NOT NULL,
+  day        TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  source     TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (visitor_id, day)
+);
+CREATE INDEX IF NOT EXISTS idx_analytics_visits_day ON analytics_visits(day);
 `);
 
 // The owner account is provisioned through deployment environment, not a

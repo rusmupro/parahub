@@ -13,6 +13,7 @@ import { registerProfileRoutes } from './routes/profile.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerAccountRoutes } from './routes/account.js';
 import { registerPushRoutes } from './routes/push.js';
+import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { db } from './db.js';
 import { videoView } from './serialize.js';
 import { startTelegramAdminBot } from './adminBot.js';
@@ -29,6 +30,7 @@ registerProfileRoutes(router);
 registerAdminRoutes(router);
 registerAccountRoutes(router);
 registerPushRoutes(router);
+registerAnalyticsRoutes(router);
 
 const SAFE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',

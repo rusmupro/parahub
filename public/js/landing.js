@@ -7,6 +7,10 @@ import {
   registerServiceWorker,
 } from './pwa.js';
 import { initInstallBanner } from './installBanner.js';
+import { captureSignupSource, trackVisit } from './signupSource.js';
+
+captureSignupSource();
+trackVisit();
 
 /* ---------- icons (same bespoke PARAHUB set as the app) ---------- */
 document.querySelectorAll('[data-icon]').forEach((node) => {

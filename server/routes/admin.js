@@ -19,6 +19,7 @@ import { meView } from '../serialize.js';
 import { notifyModerationResult } from '../notifications.js';
 import {
   adminStats,
+  adminAnalytics,
   moderationProfiles,
   recentProfiles,
   moderationVideos,
@@ -122,6 +123,7 @@ export function registerAdminRoutes(router) {
         passkeys: listPasskeys(guard.admin.id),
       },
       stats,
+      analytics: adminAnalytics(),
       pending,
       recent,
       pendingVideos: moderationVideos('pending', 30, 'ASC'),

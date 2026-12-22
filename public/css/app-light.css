@@ -5359,3 +5359,122 @@ html.is-telegram .tabbar {
 .onboarding-steps--sheet + .btn {
   margin-top: 12px;
 }
+
+.admin-analytics__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.admin-analytics__tab {
+  padding: 6px 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper-hi);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.admin-analytics__tab.is-active {
+  background: var(--ink);
+  color: var(--paper-hi);
+  box-shadow: 2px 2px 0 var(--accent);
+}
+
+.admin-analytics__note {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.admin-funnel {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 15px;
+  background: var(--paper-hi);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.admin-funnel__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-funnel__line span {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.admin-funnel__line b {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 850;
+}
+
+.admin-funnel__track {
+  height: 7px;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+}
+
+.admin-funnel__track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.admin-funnel__row small {
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 9.5px;
+}
+
+.admin-sources {
+  margin-top: 14px;
+  padding: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 15px;
+  background: var(--paper-hi);
+}
+
+.admin-sources h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 850;
+}
+
+.admin-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: center;
+  margin-top: 7px;
+  font-size: 11px;
+}
+
+.admin-source b {
+  font-family: var(--font-display);
+  font-weight: 850;
+}
+
+.admin-source i {
+  display: block;
+  grid-column: 1 / -1;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--yellow);
+}

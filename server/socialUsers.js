@@ -42,6 +42,7 @@ export function findOrCreateExternalUser({
   avatarUrl = null,
   gender = 'other',
   refCode = '',
+  source = '',
 } = {}) {
   const providerId = String(providerUserId || '').trim();
   if (!provider || !providerId) throw new Error('External account id is missing');
@@ -86,8 +87,8 @@ export function findOrCreateExternalUser({
   const refCodeOwn = makeRefCode();
 
   db.prepare(
-    `INSERT INTO users (id, email, password_hash, name, age, city, gender, bio, job, interests, looking_for, ref_code, moderation_status, created_at, last_seen_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO users (id, email, password_hash, name, age, city, gender, bio, job, interests, looking_for, ref_code, moderation_status, created_at, last_seen_at, signup_source)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
     id,
     accountEmail,
@@ -104,6 +105,7 @@ export function findOrCreateExternalUser({
     'pending',
     at,
     at,
+    String(source || provider || 'oauth').slice(0, 60),
   );
 
   db.prepare(

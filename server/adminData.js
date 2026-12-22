@@ -39,6 +39,58 @@ export function adminStats() {
   };
 }
 
+function analyticsFunnel(days) {
+  const since = days ? now() - days * 24 * 60 * 60_000 : 0;
+  const where = days ? 'u.is_demo = 0 AND u.created_at >= ?' : 'u.is_demo = 0';
+  const params = days ? [since] : [];
+  const one = (condition) =>
+    count(`SELECT COUNT(*) AS c FROM users u WHERE ${where} AND ${condition}`, ...params);
+  return {
+    days,
+    visitors: count(
+      'SELECT COUNT(DISTINCT visitor_id) AS c FROM analytics_visits WHERE created_at >= ?',
+      since,
+    ),
+    registered: count(`SELECT COUNT(*) AS c FROM users u WHERE ${where}`, ...params),
+    withVideo: one('EXISTS (SELECT 1 FROM videos v WHERE v.user_id = u.id)'),
+    profileCompleted: one('u.profile_completed_at IS NOT NULL'),
+    liked: one('EXISTS (SELECT 1 FROM likes l WHERE l.liker_id = u.id)'),
+    gotLike: one('EXISTS (SELECT 1 FROM likes l WHERE l.target_id = u.id)'),
+    wrote: one('EXISTS (SELECT 1 FROM messages m WHERE m.sender_id = u.id)'),
+    paid: one(
+      `EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id
+               AND (s.price > 0 OR s.provider NOT IN ('welcome','referral','promo')))`,
+    ),
+  };
+}
+
+export function adminAnalytics() {
+  const funnels = {
+    7: analyticsFunnel(7),
+    30: analyticsFunnel(30),
+    all: analyticsFunnel(0),
+  };
+  const sources = db
+    .prepare(
+      `SELECT CASE
+                WHEN NULLIF(u.signup_source, '') IS NOT NULL THEN u.signup_source
+                WHEN EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = 'telegram') THEN 'telegram'
+                WHEN EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = 'yandex') THEN 'oauth:yandex'
+                WHEN EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = 'vk') THEN 'oauth:vk'
+                ELSE 'website'
+              END AS source,
+              COUNT(*) AS total
+         FROM users u
+        WHERE u.is_demo = 0
+        GROUP BY source
+        ORDER BY total DESC, source
+        LIMIT 20`,
+    )
+    .all()
+    .map((row) => ({ source: row.source, total: row.total }));
+  return { funnels, sources };
+}
+
 function profileForAdmin(row) {
   if (!row) return null;
   return {

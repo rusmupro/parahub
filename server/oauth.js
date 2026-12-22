@@ -328,9 +328,10 @@ export function registerOAuthRoutes(router) {
           name: profile.name,
           email: profile.email,
           avatarUrl: profile.avatarUrl,
-          gender: profile.gender,
-          refCode: saved.refCode,
-        });
+    gender: profile.gender,
+    refCode: saved.refCode,
+    source: `oauth:${providerId}`,
+    });
         recordLegalAcceptance(result.user.id, {
           ip,
           userAgent: req.headers['user-agent'],

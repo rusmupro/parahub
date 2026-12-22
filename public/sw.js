@@ -1,5 +1,5 @@
 /* PARAHUB service worker: makes the app installable and lets the shell open offline. */
-const VERSION = 'parahub-shell-v53';
+const VERSION = 'parahub-shell-v54';
 const CACHE = `parahub-${VERSION}`;
 
 const APP_SHELL = [
@@ -17,6 +17,7 @@ const APP_SHELL = [
   '/js/compatibility.js',
   '/js/push.js',
   '/js/onboarding.js',
+  '/js/signupSource.js',
   '/js/pwa.js',
   '/js/app.js',
   '/js/icons.js',

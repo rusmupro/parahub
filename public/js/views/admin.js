@@ -114,6 +114,65 @@ function statCard(label, value, note = '', accent = '') {
   return `<div class="admin-stat ${accent}"><b>${esc(value)}</b><span>${esc(label)}</span>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
 }
 
+const FUNNEL_STAGES = [
+  ['visitors', 'Зашли на сайт'],
+  ['registered', 'Зарегистрировались'],
+  ['withVideo', 'Записали видео'],
+  ['profileCompleted', 'Заполнили анкету'],
+  ['liked', 'Поставили первый лайк'],
+  ['gotLike', 'Получили лайк'],
+  ['wrote', 'Написали сообщение'],
+  ['paid', 'Оформили подписку'],
+];
+
+function sourceLabel(source) {
+  const labels = {
+    website: 'Сайт / прямой вход',
+    telegram: 'Telegram',
+    'oauth:yandex': 'Яндекс ID',
+    'oauth:vk': 'VK ID',
+    referral: 'По приглашению',
+  };
+  return labels[source] || source.replace(/^oauth:/, 'Вход: ');
+}
+
+function analyticsFunnelMarkup(funnel) {
+  if (!funnel) return '';
+  const max = Math.max(1, funnel.visitors || 0, funnel.registered || 0);
+  let previous = null;
+  return `<div class="admin-funnel">${FUNNEL_STAGES.map(([key, label]) => {
+    const value = Number(funnel[key] || 0);
+    const conversion = previous == null || !previous ? '' : `${Math.round((value / previous) * 100)}% от пред.`;
+    const bar = Math.round((value / max) * 100);
+    previous = value;
+    return `<div class="admin-funnel__row">
+      <div class="admin-funnel__line"><span>${esc(label)}</span><b>${value}</b></div>
+      <div class="admin-funnel__track"><i style="width:${bar}%"></i></div>
+      ${conversion ? `<small>${esc(conversion)}</small>` : ''}
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function analyticsSection(analytics) {
+  if (!analytics) return '';
+  const funnels = analytics.funnels || {};
+  const sources = analytics.sources || [];
+  const maxSource = Math.max(1, ...sources.map((item) => Number(item.total) || 0));
+  return `
+    <section class="admin-section admin-analytics" data-role="admin-analytics">
+      <div class="admin-section__head"><h2>${icon('sliders')} Воронка и источники</h2></div>
+      <div class="admin-analytics__tabs" role="tablist" aria-label="Период аналитики">
+        ${[[7, '7 дней'], [30, '30 дней'], ['all', 'Всё время']].map(([days, label], index) => `<button type="button" class="admin-analytics__tab${index === 1 ? ' is-active' : ''}" data-analytics-days="${days}" aria-pressed="${index === 1}">${label}</button>`).join('')}
+      </div>
+      <p class="admin-analytics__note">Пользователи без демо-анкет. Воронка считается по дате регистрации за период; действия — по факту наличия.</p>
+      <div data-role="analytics-funnel">${analyticsFunnelMarkup(funnels[30] || funnels['30'])}</div>
+      <div class="admin-sources">
+        <h3>Откуда пришли зарегистрированные</h3>
+        ${sources.length ? sources.map((item) => `<div class="admin-source"><span>${esc(sourceLabel(item.source))}</span><b>${item.total}</b><i style="width:${Math.round((item.total / maxSource) * 100)}%"></i></div>`).join('') : '<p class="admin-empty">Пока нет данных об источниках.</p>'}
+      </div>
+    </section>`;
+}
+
 function profileCard(profile) {
   const photo = profile.video?.poster
     ? `<img class="admin-profile__photo" src="${esc(profile.video.poster)}" alt="" loading="lazy" />`
@@ -414,6 +473,8 @@ export async function renderAdmin(root) {
         ${statCard('обращений', s.feedback.total, `${s.feedback.unread} новых`, s.feedback.unread ? 'admin-stat--pending' : '')}
       </div>
 
+      ${analyticsSection(data.analytics)}
+
       <section class="admin-section">
         <div class="admin-section__head">
           <h2>${icon('camera')}Видео на проверке</h2>
@@ -521,6 +582,19 @@ export async function renderAdmin(root) {
       await api.post('/api/admin/lock', {}).catch(() => {});
       toast('Админка закрыта — в следующий раз спросим пароль');
       if (alive) navigate('/feed');
+    });
+    body.querySelectorAll('[data-analytics-days]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const funnel = data.analytics?.funnels?.[button.dataset.analyticsDays];
+        if (!funnel) return;
+        body.querySelectorAll('[data-analytics-days]').forEach((tab) => {
+          const active = tab === button;
+          tab.classList.toggle('is-active', active);
+          tab.setAttribute('aria-pressed', String(active));
+        });
+        const host = body.querySelector('[data-role="analytics-funnel"]');
+        if (host) host.innerHTML = analyticsFunnelMarkup(funnel);
+      });
     });
     body.querySelectorAll('[data-action="moderation"]').forEach((button) => {
       button.addEventListener('click', async () => {

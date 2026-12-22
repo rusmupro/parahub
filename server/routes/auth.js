@@ -27,6 +27,10 @@ export function registerAuthRoutes(router) {
     const city = validators.text(body.city, { min: 2, max: 60, field: 'Город' });
     const gender = ['female', 'male', 'other'].includes(body.gender) ? body.gender : 'other';
     const bio = validators.text(body.bio, { max: 300, field: 'О себе' });
+    const signupSource = String(body.signupSource || '')
+      .replace(/[\u0000-\u001f]/g, '')
+      .trim()
+      .slice(0, 60) || 'website';
 
     if (!legalConsentGiven(body.legal)) {
       throw new HttpError(
@@ -45,8 +49,8 @@ export function registerAuthRoutes(router) {
     const at = now();
     const refCode = makeRefCode();
     db.prepare(
-      `INSERT INTO users (id, email, password_hash, name, age, city, gender, bio, job, interests, looking_for, ref_code, moderation_status, created_at, last_seen_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO users (id, email, password_hash, name, age, city, gender, bio, job, interests, looking_for, ref_code, moderation_status, created_at, last_seen_at, signup_source)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     ).run(
       id,
       email,
@@ -63,6 +67,7 @@ export function registerAuthRoutes(router) {
       'pending',
       at,
       at,
+      signupSource,
     );
 
     // signup gift: every new account starts with a free PARAHUB+ period
@@ -143,7 +148,8 @@ export function registerAuthRoutes(router) {
       name,
       avatarUrl: telegramUser.photo_url || null,
       gender: 'other',
-      refCode,
+    refCode,
+    source: 'telegram',
     });
     if (consentGiven) {
       recordLegalAcceptance(result.user.id, {

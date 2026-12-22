@@ -14,6 +14,10 @@ import { openLegalGate, openCurrentUserLegalGate } from './views/legal.js';
 import { registerServiceWorker } from './pwa.js';
 import { initInstallBanner } from './installBanner.js';
 import { initTelegram, syncTelegramBackButton } from './telegram.js';
+import { captureSignupSource, trackVisit } from './signupSource.js';
+
+captureSignupSource();
+trackVisit();
 
 const view = document.getElementById('view');
 const tabbar = document.getElementById('tabbar');

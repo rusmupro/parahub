@@ -6,7 +6,6 @@ import {
   closeSheet,
   el,
   esc,
-  fmtCount,
   haptic,
   icon,
   openSheet,
@@ -270,7 +269,6 @@ export async function renderFeed(root) {
             <button class="rail-btn ${own ? 'rail-btn--own' : item.liked ? 'is-liked' : ''}" type="button" data-action="like" aria-label="${own ? 'Себя лайкнуть нельзя' : 'Лайкнуть'}"${own ? ' disabled' : ''}>
               <span class="rail-btn__icon">${icon('heart')}</span>
               <span class="rail-btn__hint">${own ? 'Себя лайкнуть нельзя' : 'Лайкнуть'}</span>
-              <span class="rail-btn__label" data-role="likes">${fmtCount(user.likesCount)}</span>
             </button>
             ${own ? '' : `<button class="rail-btn" type="button" data-action="skip" aria-label="Пропустить анкету">
               <span class="rail-btn__icon">${icon('close')}</span>
@@ -360,7 +358,6 @@ export async function renderFeed(root) {
   function paintLike(item, card) {
     const button = card.querySelector('[data-action="like"]');
     button.classList.toggle('is-liked', item.liked);
-    button.querySelector('[data-role="likes"]').textContent = fmtCount(item.user.likesCount);
   }
 
   async function skipCard(item, card) {

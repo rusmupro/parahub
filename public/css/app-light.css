@@ -2282,7 +2282,7 @@ html.is-telegram .tabbar {
   }
 }
 
-@media (max-height: 660px) {
+@media (max-height: 720px) {
   .card__rail {
     gap: 5px;
   }

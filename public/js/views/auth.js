@@ -2,6 +2,7 @@ import { ApiError, api } from '../api.js';
 import { refreshMe, rerender, store } from '../store.js';
 import { closeSheet, el, esc, icon, openSheet, toast } from '../ui.js';
 import { legalCheckboxesHTML, readLegalConsents, allLegalConsentsGiven, openCurrentUserLegalGate } from './legal.js';
+import { openOnboarding } from '../onboarding.js';
 
 export function openAuth({ mode = 'login', onSuccess = null, onClose = null, hint = '' } = {}) {
   let currentMode = mode;
@@ -221,6 +222,11 @@ export function openAuth({ mode = 'login', onSuccess = null, onClose = null, hin
         if (store.legal?.needsAcceptance) {
           setTimeout(() => openCurrentUserLegalGate({ onAccepted: () => rerender() }), 260);
         }
+        if (currentMode === 'register') {
+          setTimeout(() => {
+            if (!store.legal?.needsAcceptance) openOnboarding({ justRegistered: true });
+          }, 380);
+        }
       } catch (error) {
         errorNode.hidden = false;
         errorNode.textContent = error instanceof ApiError ? error.message : 'Не получилось. Попробуйте ещё раз';
@@ -329,6 +335,7 @@ export function openOAuthComplete({ provider = '', onClose = null } = {}) {
       closeSheet();
       rerender();
       toast(`Добро пожаловать в PARAHUB! ${welcomeDays} дней PARAHUB+ уже ваши.`, 'ok', 3600);
+      setTimeout(() => openOnboarding({ justRegistered: true }), 380);
     } catch (error) {
       errorNode.hidden = false;
       errorNode.textContent = error instanceof ApiError ? error.message : 'Не получилось сохранить. Попробуйте ещё раз';

@@ -22,6 +22,7 @@ import { openPhoneCamera, planPortraitRecording } from '../camera.js';
 import { presenceHtml } from '../presence.js';
 import { sharedInterests } from '../compatibility.js';
 import { mountPushSettings, pushSettingsMarkup } from '../push.js';
+import { mountOnboarding, onboardingCard } from '../onboarding.js';
 
 export async function renderMe(root) {
   if (!store.me) {
@@ -82,6 +83,7 @@ export async function renderMe(root) {
         <button class="icon-btn" type="button" data-action="logout" aria-label="Выйти">${icon('logout')}</button>
       </header>
       <div class="scroll">
+        ${onboardingCard()}
         <div class="profile-hero">
           ${avatar(me, { size: 96, plus: Boolean(sub?.active) })}
           <span class="profile-hero__bubble" aria-hidden="true">это ты!</span>
@@ -161,6 +163,7 @@ export async function renderMe(root) {
 
   renderVideoPreview(videoHost, video);
   void mountPushSettings(root);
+  mountOnboarding(root);
 
   root.querySelector('[data-action="logout"]').addEventListener('click', async () => {
     await api.post('/api/auth/logout', {}).catch(() => {});

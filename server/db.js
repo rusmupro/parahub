@@ -7,6 +7,8 @@ import { config } from '../config.js';
 fs.mkdirSync(config.dataDir, { recursive: true });
 fs.mkdirSync(path.join(config.mediaDir, 'videos'), { recursive: true });
 fs.mkdirSync(path.join(config.mediaDir, 'posters'), { recursive: true });
+fs.mkdirSync(path.join(config.dataDir, 'chat-media', 'voice'), { recursive: true });
+fs.mkdirSync(path.join(config.dataDir, 'chat-media', 'circle'), { recursive: true });
 
 export const db = new DatabaseSync(path.join(config.dataDir, 'parahub.db'));
 
@@ -80,6 +82,9 @@ CREATE TABLE IF NOT EXISTS messages (
   conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
   sender_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   body            TEXT NOT NULL,
+  kind            TEXT NOT NULL DEFAULT 'text',
+  media_file      TEXT,
+  duration_ms     INTEGER NOT NULL DEFAULT 0,
   created_at      INTEGER NOT NULL,
   read_at         INTEGER
 );
@@ -122,6 +127,17 @@ if (!userColumns.includes('referred_by')) {
 }
 if (!userColumns.includes('profile_completed_at')) {
   db.exec('ALTER TABLE users ADD COLUMN profile_completed_at INTEGER');
+}
+
+const messageColumns = db.prepare('PRAGMA table_info(messages)').all().map((column) => column.name);
+if (!messageColumns.includes('kind')) {
+  db.exec("ALTER TABLE messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'text'");
+}
+if (!messageColumns.includes('media_file')) {
+  db.exec('ALTER TABLE messages ADD COLUMN media_file TEXT');
+}
+if (!messageColumns.includes('duration_ms')) {
+  db.exec('ALTER TABLE messages ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0');
 }
 
 db.exec(`

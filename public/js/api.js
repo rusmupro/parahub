@@ -75,6 +75,32 @@ export async function uploadVideo(file, { durationSec = 0, caption = '' } = {}) 
   return data;
 }
 
+/** Sends a voice note or video circle recorded in the chat with MediaRecorder. */
+export async function uploadChatMedia(conversationId, blob, { kind = 'voice', durationSec = 0 } = {}) {
+  const params = new URLSearchParams({
+    kind,
+    duration: String(Math.round(durationSec * 10) / 10),
+  });
+  const fallbackType = kind === 'voice' ? 'audio/webm' : 'video/webm';
+  const response = await fetch(
+    `/api/conversations/${encodeURIComponent(conversationId)}/messages/media?${params}`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': blob.type || fallbackType,
+        'X-PARAHUB-Source': kind === 'voice' ? 'chat-voice' : 'chat-circle',
+      },
+      body: blob,
+      credentials: 'same-origin',
+    },
+  );
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new ApiError(response.status, data.error, data.message, data);
+  }
+  return data;
+}
+
 export async function getVideoDuration(file) {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);

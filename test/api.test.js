@@ -308,6 +308,96 @@ async function main() {
     const strangerRead = await stranger.get(`/api/conversations/${conversationId}`);
     check('чужой диалог недоступен (403)', strangerRead.status === 403);
 
+    // ---- voice notes and video circles ----
+    const chatWebm = Buffer.concat([Buffer.from('1a45dfa3', 'hex'), Buffer.alloc(1200)]);
+    const voiceHeaders = {
+      'content-type': 'audio/webm',
+      'content-length': String(chatWebm.length),
+      'x-parahub-source': 'chat-voice',
+    };
+    const voiceMessage = await alice.request(
+      'POST',
+      `/api/conversations/${conversationId}/messages/media?kind=voice&duration=12`,
+      chatWebm,
+      voiceHeaders,
+    );
+    check(
+      'голосовое до минуты отправлено',
+      voiceMessage.status === 201 &&
+        voiceMessage.data.message?.kind === 'voice' &&
+        voiceMessage.data.message?.durationMs === 12000,
+      JSON.stringify(voiceMessage.data),
+    );
+    const voiceMedia = voiceMessage.data.message?.mediaUrl;
+    const voiceRead = await bob.get(voiceMedia);
+    check(
+      'получатель может слушать голосовое',
+      voiceRead.status === 200 && /audio\/webm/.test(voiceRead.headers.get('content-type') || ''),
+    );
+    const strangerVoice = await stranger.get(voiceMedia);
+    check('чужое голосовое недоступно (403)', strangerVoice.status === 403);
+    const bobVoice = await bob.request(
+      'POST',
+      `/api/conversations/${conversationId}/messages/media?kind=voice&duration=5`,
+      chatWebm,
+      voiceHeaders,
+    );
+    check('голосовое без подписки закрыто (402)', bobVoice.status === 402);
+    const longVoice = await alice.request(
+      'POST',
+      `/api/conversations/${conversationId}/messages/media?kind=voice&duration=61`,
+      chatWebm,
+      voiceHeaders,
+    );
+    check('голосовое длиннее минуты отклонено (400)', longVoice.status === 400);
+    const wrongSource = await alice.request(
+      'POST',
+      `/api/conversations/${conversationId}/messages/media?kind=voice&duration=5`,
+      chatWebm,
+      { ...voiceHeaders, 'x-parahub-source': 'chat-circle' },
+    );
+    check('подмена источника голосового отклонена (415)', wrongSource.status === 415);
+    const fakeMedia = Buffer.alloc(600, 'x');
+    const fakeVoice = await alice.request(
+      'POST',
+      `/api/conversations/${conversationId}/messages/media?kind=voice&duration=5`,
+      fakeMedia,
+      { ...voiceHeaders, 'content-length': String(fakeMedia.length) },
+    );
+    check('поддельное голосовое отклонено (400)', fakeVoice.status === 400);
+
+    const circleHeaders = {
+      'content-type': 'video/webm',
+      'content-length': String(chatWebm.length),
+      'x-parahub-source': 'chat-circle',
+    };
+    const circleMessage = await alice.request(
+      'POST',
+      `/api/conversations/${conversationId}/messages/media?kind=circle&duration=17`,
+      chatWebm,
+      circleHeaders,
+    );
+    check(
+      'видео-кружок отправлен',
+      circleMessage.status === 201 &&
+        circleMessage.data.message?.kind === 'circle' &&
+        circleMessage.data.message?.durationMs === 17000,
+      JSON.stringify(circleMessage.data),
+    );
+    const circleRange = await bob.request('GET', circleMessage.data.message.mediaUrl, undefined, {
+      range: 'bytes=0-15',
+    });
+    check(
+      'видео-кружок поддерживает Range',
+      circleRange.status === 206 && /video\/webm/.test(circleRange.headers.get('content-type') || ''),
+    );
+    const convWithMedia = await bob.get('/api/conversations');
+    const listedConv = convWithMedia.data.items?.find((item) => item.id === conversationId);
+    check(
+      'в списке чатов последнее вложение подписано',
+      listedConv?.lastMessage?.kind === 'circle' && listedConv.lastMessage.durationMs === 17000,
+    );
+
     const likesNow = await alice.get('/api/likes/me');
     check('«кто меня лайкнул» открыт с подпиской', likesNow.status === 200 && Array.isArray(likesNow.data.items));
 

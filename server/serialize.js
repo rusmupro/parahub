@@ -148,16 +148,28 @@ export function conversationView(row, viewerId) {
     lastMessageAt: row.last_message_at,
     partner: publicUser(other, viewerId),
     lastMessage: last
-      ? { body: last.body, senderId: last.sender_id, createdAt: last.created_at, mine: last.sender_id === viewerId }
+      ? {
+          body: last.body,
+          kind: last.kind || 'text',
+          durationMs: last.duration_ms || 0,
+          senderId: last.sender_id,
+          createdAt: last.created_at,
+          mine: last.sender_id === viewerId,
+        }
       : null,
     unread,
   };
 }
 
 export function messageView(row, viewerId) {
+  const kind = row.kind || 'text';
+  const hasMedia = kind !== 'text' && Boolean(row.media_file);
   return {
     id: row.id,
-    body: row.body,
+    body: hasMedia ? '' : row.body,
+    kind: hasMedia ? kind : 'text',
+    mediaUrl: hasMedia ? `/api/messages/${row.id}/media` : null,
+    durationMs: row.duration_ms || 0,
     senderId: row.sender_id,
     mine: row.sender_id === viewerId,
     createdAt: row.created_at,

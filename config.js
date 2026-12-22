@@ -29,6 +29,10 @@ export const config = {
     // camera recordings only: 10 seconds of WebM at ~2.5 Mbit/s
     maxUploadBytes: 40 * 1024 * 1024,
     maxVideoSeconds: 10,
+    maxVoiceSeconds: 60,
+    maxCircleSeconds: 60,
+    maxVoiceBytes: 16 * 1024 * 1024,
+    maxCircleBytes: 48 * 1024 * 1024,
     maxMessageLength: 1000,
     feedPageSize: 6,
     maxFeedPageSize: 20,

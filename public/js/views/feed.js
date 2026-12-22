@@ -109,9 +109,10 @@ export async function renderFeed(root) {
   function syncDock(card) {
     const info = card.querySelector('.card__info');
     if (!info) return;
-    // Keep the action rail anchored where it was when the card opened. Folding
-    // the description must free the video, not make the buttons jump around.
-    if (card.classList.contains('is-collapsed')) return;
+    // Anchor the action rail above the panel's current height. With five
+    // actions the old expanded-height anchor could push the sound button into
+    // the topbar on short phones; keeping the anchor stale after collapse also
+    // wasted all the space freed by folding the profile card.
     card.style.setProperty('--dock-h', `${info.offsetHeight}px`);
   }
 

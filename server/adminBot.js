@@ -1,5 +1,9 @@
 import { db, now } from './db.js';
+import fs from 'node:fs';
 import https from 'node:https';
+import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { config } from '../config.js';
 import {
   adminStats,
   moderationProfiles,
@@ -21,6 +25,20 @@ function telegramApiBase() {
 
 function publicUrl() {
   return String(process.env.PARAHUB_PUBLIC_URL || 'https://parahub.ru').replace(/\/+$/, '');
+}
+
+function appUrl() {
+  // A Cloudflare quick tunnel gives VPN users a non-Russian entry point when
+  // their provider blocks the Russian origin IP. Its log holds the current URL.
+  try {
+    const logFile = process.env.PARAHUB_GLOBAL_TUNNEL_LOG || '/var/log/parahub-global.log';
+    const log = fs.readFileSync(logFile, 'utf8');
+    const urls = log.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/g);
+    if (urls?.length) return `${urls[urls.length - 1]}/app`;
+  } catch {
+    /* tunnel is optional */
+  }
+  return `${publicUrl()}/app`;
 }
 
 function sleep(ms) {
@@ -109,6 +127,109 @@ async function softCall(method, payload = {}, timeoutMs = 12_000) {
   }
 }
 
+async function callMultipart(method, fields, fileField, filePath, timeoutMs = 60_000) {
+  const token = botToken();
+  if (!token) throw new Error('TELEGRAM_BOT_TOKEN is not configured');
+  const file = fs.readFileSync(filePath);
+  const boundary = `----PARAHUB${randomBytes(18).toString('hex')}`;
+  const filename = path.basename(filePath).replace(/["\r\n]/g, '_');
+  const chunks = [];
+  for (const [name, value] of Object.entries(fields)) {
+    if (value === undefined || value === null) continue;
+    chunks.push(
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${String(value)}\r\n`),
+    );
+  }
+  chunks.push(
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="${fileField}"; filename="${filename}"\r\nContent-Type: video/webm\r\n\r\n`,
+    ),
+  );
+  chunks.push(file);
+  chunks.push(Buffer.from(`\r\n--${boundary}--\r\n`));
+  const body = Buffer.concat(chunks);
+  const contentType = `multipart/form-data; boundary=${boundary}`;
+  const target = new URL(`${telegramApiBase()}/bot${token}/${method}`);
+  const pinnedIp = String(process.env.PARAHUB_TELEGRAM_API_IP || '').trim();
+
+  if (pinnedIp && !process.env.PARAHUB_TELEGRAM_API_BASE) {
+    return new Promise((resolve, reject) => {
+      const request = https.request(
+        target,
+        {
+          method: 'POST',
+          headers: { 'content-type': contentType, 'content-length': body.length },
+          lookup: (hostname, options, callback) => {
+            if (options?.all) callback(null, [{ address: pinnedIp, family: 4 }]);
+            else callback(null, pinnedIp, 4);
+          },
+          autoSelectFamily: false,
+          timeout: timeoutMs,
+        },
+        (response) => {
+          let text = '';
+          response.setEncoding('utf8');
+          response.on('data', (chunk) => (text += chunk));
+          response.on('end', () => {
+            let data;
+            try {
+              data = JSON.parse(text);
+            } catch {
+              reject(new Error(`Telegram ${method}: non-JSON response (${response.statusCode})`));
+              return;
+            }
+            if (!data.ok) {
+              reject(new Error(`Telegram ${method}: ${data.description || data.error_code || 'error'}`));
+              return;
+            }
+            resolve(data.result);
+          });
+        },
+      );
+      request.on('timeout', () => request.destroy(new Error(`Telegram ${method}: timeout`)));
+      request.on('error', reject);
+      request.end(body);
+    });
+  }
+
+  const response = await fetch(target, {
+    method: 'POST',
+    headers: { 'content-type': contentType, 'content-length': body.length },
+    body,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error(`Telegram ${method}: non-JSON response (${response.status})`);
+  }
+  if (!data.ok) throw new Error(`Telegram ${method}: ${data.description || data.error_code || 'error'}`);
+  return data.result;
+}
+
+async function softUpload(method, fields, fileField, filePath, timeoutMs = 60_000) {
+  try {
+    return await callMultipart(method, fields, fileField, filePath, timeoutMs);
+  } catch (error) {
+    console.warn(`[admin-bot] ${method}: ${error.message}`);
+    return null;
+  }
+}
+
+function localVideoFile(video) {
+  try {
+    const pathname = new URL(video.url, 'https://parahub.local').pathname;
+    if (!pathname.startsWith('/media/videos/')) return null;
+    const file = decodeURIComponent(pathname.slice('/media/videos/'.length));
+    if (!file || file !== path.basename(file)) return null;
+    const candidate = path.join(config.mediaDir, 'videos', file);
+    return fs.existsSync(candidate) ? candidate : null;
+  } catch {
+    return null;
+  }
+}
+
 function adminByTelegram(telegramId) {
   return db
     .prepare(
@@ -134,7 +255,7 @@ function menuKeyboard() {
 }
 
 function appInlineKeyboard() {
-  const url = `${publicUrl()}/app`;
+  const url = appUrl();
   return {
     inline_keyboard: [[{ text: 'Открыть PARAHUB', web_app: { url } }]],
   };
@@ -234,9 +355,32 @@ async function sendVideoCard(video, chatId) {
     ],
   };
   const url = `${publicUrl()}${video.url}`;
+  // Upload the local file directly: Telegram's URL fetcher sometimes cannot
+  // reach the Russian origin (or the review URL) and returns
+  // "failed to get HTTP URL content". Direct multipart works regardless.
+  const localFile = localVideoFile(video);
+  if (localFile) {
+    const fields = {
+      chat_id: chatId,
+      caption,
+      reply_markup: JSON.stringify(reply_markup),
+      supports_streaming: 'true',
+    };
+    const sent = await softUpload('sendVideo', fields, 'video', localFile);
+    if (sent) return sent;
+    delete fields.supports_streaming;
+    const asDocument = await softUpload('sendDocument', fields, 'document', localFile);
+    if (asDocument) return asDocument;
+  }
   const sent = await softCall('sendVideo', { chat_id: chatId, video: url, caption, reply_markup });
   if (sent) return sent;
-  return softCall('sendDocument', { chat_id: chatId, document: url, caption, reply_markup });
+  const document = await softCall('sendDocument', { chat_id: chatId, document: url, caption, reply_markup });
+  if (document) return document;
+  return softCall('sendMessage', {
+    chat_id: chatId,
+    text: `${caption}\n\nВидео для проверки: ${url}`,
+    reply_markup: reply_markup,
+  });
 }
 
 async function sendPendingVideos(chatId) {
@@ -402,7 +546,7 @@ async function sendSupportIntro(chatId) {
       'Здравствуйте! Это бот PARAHUB.',
       'Если с приложением что-то не так или есть вопрос — просто напишите сюда одним сообщением. Я передам его владельцу.',
       '',
-      `Приложение: ${publicUrl()}/app`,
+      `Приложение: ${appUrl()}`,
     ].join('\n'),
     reply_markup: appInlineKeyboard(),
   });

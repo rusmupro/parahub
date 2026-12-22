@@ -1134,6 +1134,7 @@ h3,
 .card__info {
   border: 2px solid var(--ink);
   border-radius: 18px;
+  padding-right: 7px;
   background: var(--paper-hi);
   color: var(--ink);
   box-shadow: 5px 5px 0 var(--ink);
@@ -2112,7 +2113,7 @@ html.is-telegram .tabbar {
 }
 
 .card.is-collapsed .card__info {
-  padding: 10px 14px 10px;
+  padding: 10px 7px 10px 14px;
 }
 
 .card.is-collapsed .card__head {

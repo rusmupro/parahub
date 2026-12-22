@@ -20,6 +20,10 @@ let cleanup = null;
 let renderToken = 0;
 let activeRoute = { tab: 'feed', fullscreen: false };
 
+function showWelcomeAfterAuth() {
+  setTimeout(() => maybeShowIntro(), 400);
+}
+
 const ROUTES = [
   { pattern: /^\/feed\/?$/, tab: 'feed', title: 'Лента', render: (root) => renderFeed(root) },
   { pattern: /^\/likes\/?$/, tab: 'likes', title: 'Симпатии', render: (root) => renderLikes(root) },
@@ -206,12 +210,7 @@ async function start() {
         loadUnread();
         await renderRoute();
         if (result.telegramAuth?.created) {
-          try {
-            sessionStorage.setItem('parahub.intro.session.v1', '1');
-          } catch {
-            /* ignore */
-          }
-          openOAuthComplete({ provider: 'telegram' });
+          openOAuthComplete({ provider: 'telegram', onClose: showWelcomeAfterAuth });
         } else {
           maybeShowIntro();
         }
@@ -232,14 +231,10 @@ async function start() {
   const provider = new URLSearchParams(location.search).get('provider') || '';
   const oauthError = new URLSearchParams(location.search).get('oauth_error') || '';
   if ((authMode === 'login' || authMode === 'register') && !store.me) {
-    try {
-      sessionStorage.setItem('parahub.intro.session.v1', '1');
-    } catch {
-      /* ignore */
-    }
     openAuth({
       mode: authMode === 'register' ? 'register' : 'login',
       hint: oauthError ? `Не удалось войти: ${oauthError}` : '',
+      onClose: showWelcomeAfterAuth,
     });
     try {
       history.replaceState(null, '', location.pathname + location.hash);
@@ -247,12 +242,10 @@ async function start() {
       /* ignore */
     }
   } else if (store.me && (authMode === 'complete' || telegramAuth?.telegramAuth?.created)) {
-    try {
-      sessionStorage.setItem('parahub.intro.session.v1', '1');
-    } catch {
-      /* ignore */
-    }
-    openOAuthComplete({ provider: authMode === 'complete' ? provider : 'telegram' });
+    openOAuthComplete({
+      provider: authMode === 'complete' ? provider : 'telegram',
+      onClose: showWelcomeAfterAuth,
+    });
     try {
       history.replaceState(null, '', location.pathname + location.hash);
     } catch {

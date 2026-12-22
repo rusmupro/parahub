@@ -31,7 +31,18 @@ export function maybeShowIntro() {
   } catch {
     /* private mode — show the tour anyway */
   }
-  showIntro();
+  const attempt = () => {
+    const phone = document.getElementById('phone');
+    if (!phone || phone.querySelector('.intro')) return;
+    if (isSheetOpen()) {
+      // Authentication can finish into an obligatory legal gate. Wait until
+      // that sheet is closed, then continue with the first-load tour.
+      setTimeout(attempt, 300);
+      return;
+    }
+    showIntro();
+  };
+  attempt();
 }
 
 export function showIntro({ force = false } = {}) {

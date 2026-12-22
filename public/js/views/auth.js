@@ -239,7 +239,7 @@ export function openAuth({ mode = 'login', onSuccess = null, onClose = null, hin
  * providers don't know the user's age and city, so ask for them before opening
  * the feed. The account, welcome gift and session already exist at this point.
  */
-export function openOAuthComplete({ provider = '' } = {}) {
+export function openOAuthComplete({ provider = '', onClose = null } = {}) {
   const me = store.me;
   if (!me) return;
   const providerNames = {
@@ -297,7 +297,7 @@ export function openOAuthComplete({ provider = '' } = {}) {
     </section>
   `);
 
-  openSheet(node);
+  openSheet(node, { onClose });
 
   const form = node.querySelector('form');
   const genderHost = node.querySelector('[data-role="gender"]');

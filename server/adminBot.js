@@ -1,4 +1,5 @@
 import { db, now } from './db.js';
+import https from 'node:https';
 import {
   adminStats,
   moderationProfiles,
@@ -27,6 +28,53 @@ function sleep(ms) {
 async function call(method, payload = {}, timeoutMs = 12_000) {
   const token = botToken();
   if (!token) throw new Error('TELEGRAM_BOT_TOKEN is not configured');
+  const pinnedIp = String(process.env.PARAHUB_TELEGRAM_API_IP || '').trim();
+  if (pinnedIp && !process.env.PARAHUB_TELEGRAM_API_BASE) {
+    return new Promise((resolve, reject) => {
+      let target;
+      try {
+        target = new URL(`${telegramApiBase()}/bot${token}/${method}`);
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      const body = JSON.stringify(payload);
+      const request = https.request(
+        target,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(body),
+          },
+          lookup: (hostname, options, callback) => callback(null, pinnedIp, 4),
+          timeout: timeoutMs,
+        },
+        (response) => {
+          let text = '';
+          response.setEncoding('utf8');
+          response.on('data', (chunk) => (text += chunk));
+          response.on('end', () => {
+            let data;
+            try {
+              data = JSON.parse(text);
+            } catch {
+              reject(new Error(`Telegram ${method}: non-JSON response (${response.statusCode})`));
+              return;
+            }
+            if (!data.ok) {
+              reject(new Error(`Telegram ${method}: ${data.description || data.error_code || 'error'}`));
+              return;
+            }
+            resolve(data.result);
+          });
+        },
+      );
+      request.on('timeout', () => request.destroy(new Error(`Telegram ${method}: timeout`)));
+      request.on('error', reject);
+      request.end(body);
+    });
+  }
   const response = await fetch(`${telegramApiBase()}/bot${token}/${method}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

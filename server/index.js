@@ -14,6 +14,7 @@ import { registerAdminRoutes } from './routes/admin.js';
 import { registerAccountRoutes } from './routes/account.js';
 import { registerPushRoutes } from './routes/push.js';
 import { registerAnalyticsRoutes } from './routes/analytics.js';
+import { findCityBySlug, renderCityPage, sitemapXml } from './cityPages.js';
 import { db } from './db.js';
 import { videoView } from './serialize.js';
 import { startTelegramAdminBot } from './adminBot.js';
@@ -230,6 +231,33 @@ async function handle(req, res) {
       'Referrer-Policy': 'same-origin',
     });
     res.end(req.method === 'HEAD' ? undefined : html);
+    return;
+  }
+
+  // City landing pages are server-rendered from the landing template, so
+  // crawlers receive a unique title, H1, description and canonical URL.
+  const cityMatch = /^\/city\/([a-z0-9-]+)\/?$/i.exec(pathname);
+  if (cityMatch) {
+    const city = findCityBySlug(cityMatch[1]);
+    if (city) {
+      const html = renderCityPage(city);
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'same-origin',
+      });
+      res.end(req.method === 'HEAD' ? undefined : html);
+      return;
+    }
+  }
+  if (pathname === '/sitemap.xml') {
+    const xml = sitemapXml();
+    res.writeHead(200, {
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': 'no-cache',
+    });
+    res.end(req.method === 'HEAD' ? undefined : xml);
     return;
   }
 

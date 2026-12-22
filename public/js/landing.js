@@ -154,3 +154,30 @@ for (const button of installButtons) {
 /* ---------- service worker: makes the app installable + offline shell ---------- */
 registerServiceWorker();
 initInstallBanner();
+
+async function renderCityLinks() {
+  const host = document.querySelector('[data-city-links]');
+  if (!host) return;
+  try {
+    const response = await fetch('/api/meta');
+    if (!response.ok) throw new Error('meta');
+    const data = await response.json();
+    const cities = (data.cities || []).filter((entry) => entry.slug);
+    if (!cities.length) {
+      host.hidden = true;
+      return;
+    }
+    const lead = document.createElement('span');
+    lead.textContent = 'Города:';
+    host.append(lead);
+    for (const city of cities) {
+      const link = document.createElement('a');
+      link.href = `/city/${encodeURIComponent(city.slug)}`;
+      link.textContent = city.city;
+      host.append(link);
+    }
+  } catch {
+    host.hidden = true;
+  }
+}
+void renderCityLinks();

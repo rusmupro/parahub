@@ -229,6 +229,11 @@ async function start() {
     }
   }
 
+  const cityFromUrl = new URLSearchParams(location.search).get('city');
+  if (cityFromUrl && store.cities?.some((entry) => entry.city === cityFromUrl)) {
+    store.feed.filters.city = cityFromUrl;
+  }
+
   setRerender(renderRoute);
   window.addEventListener('hashchange', renderRoute);
 

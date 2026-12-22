@@ -6,6 +6,7 @@ import { feedItemView, videoView, subscriptionView, publicRules } from '../seria
 import { legalMeta } from '../legal.js';
 import { globalAppUrl } from '../globalEntry.js';
 import { notifyLikeReceived } from '../notifications.js';
+import { citySlug } from '../cityPages.js';
 
 export function registerFeedRoutes(router) {
   router.get('/api/meta', async ({ res, user }) => {
@@ -17,7 +18,7 @@ export function registerFeedRoutes(router) {
       )
       .all();
     sendJson(res, 200, {
-      cities: cities.map((row) => ({ city: row.city, count: row.c })),
+      cities: cities.map((row) => ({ city: row.city, count: row.c, slug: citySlug(row.city) })),
       plans: config.monetization.plans,
       rules: publicRules(),
       legal: legalMeta(),

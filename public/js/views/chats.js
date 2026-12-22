@@ -545,6 +545,7 @@ export async function renderChat(root, conversationId) {
             <p class="msg-rec__hint" data-role="hint">Готовим камеру…</p>
           </div>
           <div class="msg-rec__actions">
+            <button class="icon-btn msg-rec__flip" type="button" data-action="circle-flip" aria-label="Переключить камеру" title="Переключить камеру" disabled>${icon('refresh')}</button>
             <button class="btn btn--ghost" type="button" data-action="circle-cancel">Отмена</button>
             <button class="btn" type="button" data-action="circle-primary" disabled>Готовим камеру…</button>
           </div>
@@ -557,6 +558,7 @@ export async function renderChat(root, conversationId) {
     const hint = node.querySelector('[data-role="hint"]');
     const primary = node.querySelector('[data-action="circle-primary"]');
     const cancel = node.querySelector('[data-action="circle-cancel"]');
+    const flipBtn = node.querySelector('[data-action="circle-flip"]');
     let stream = null;
     let recorder = null;
     let chunks = [];
@@ -567,6 +569,68 @@ export async function renderChat(root, conversationId) {
     let elapsed = 0;
     let pendingBlob = null;
     let recording = false;
+    let facing = 'user';
+    let switching = false;
+
+    function cameraConstraints(mode) {
+      return {
+        video: { facingMode: { ideal: mode }, width: { ideal: 480 }, height: { ideal: 480 } },
+        audio: true,
+      };
+    }
+
+    function updateFlipLabel() {
+      const label = facing === 'environment' ? 'Включить фронтальную камеру' : 'Включить заднюю камеру';
+      flipBtn.setAttribute('aria-label', label);
+      flipBtn.title = label;
+    }
+
+    async function openCamera(mode) {
+      const nextStream = await navigator.mediaDevices.getUserMedia(cameraConstraints(mode));
+      if (cancelled) {
+        nextStream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      const actual = nextStream.getVideoTracks()[0]?.getSettings?.().facingMode;
+      facing = actual === 'environment' || actual === 'user' ? actual : mode;
+      stream = nextStream;
+      previewEl.srcObject = stream;
+      updateFlipLabel();
+      await previewEl.play().catch(() => {});
+    }
+
+    async function switchCircleCamera() {
+      if (switching || !stream || recording) return;
+      switching = true;
+      flipBtn.disabled = true;
+      primary.disabled = true;
+      const previousFacing = facing;
+      const nextFacing = previousFacing === 'user' ? 'environment' : 'user';
+      stream?.getTracks().forEach((track) => track.stop());
+      stream = null;
+      try {
+        await openCamera(nextFacing);
+        circleRec.classList.remove('is-connecting');
+        hint.textContent =
+          facing === previousFacing
+            ? 'Другая камера на этом устройстве не найдена.'
+            : facing === 'environment'
+              ? 'Задняя камера включена.'
+              : 'Фронтальная камера включена.';
+      } catch {
+        try {
+          await openCamera(previousFacing);
+          hint.textContent = 'Не удалось переключить камеру. Вернули прежнюю.';
+        } catch {
+          hint.textContent = 'Не удалось открыть камеру. Попробуйте ещё раз.';
+        }
+      } finally {
+        switching = false;
+        flipBtn.disabled = !stream || recording;
+        primary.disabled = !stream || recording;
+        if (stream && !recording) primary.textContent = 'Начать запись';
+      }
+    }
 
     function cleanup() {
       cancelled = true;
@@ -587,6 +651,7 @@ export async function renderChat(root, conversationId) {
       if (stopped || !recorder || recorder.state === 'inactive') return;
       stopped = true;
       recording = false;
+      flipBtn.disabled = true;
       elapsed = Math.min(CHAT_MEDIA_MAX_SECONDS, Math.max(0.1, (Date.now() - startedAt) / 1000));
       clearInterval(tickTimer);
       timerLabel.textContent = mediaDuration(elapsed * 1000);
@@ -667,6 +732,7 @@ export async function renderChat(root, conversationId) {
       recorder.start(250);
       circleRec.classList.remove('is-connecting');
       circleRec.classList.add('is-recording');
+      flipBtn.disabled = true;
       timerLabel.textContent = '0:00';
       hint.textContent = 'Идёт запись… Нажмите «Остановить», когда закончите.';
       primary.disabled = false;
@@ -680,6 +746,7 @@ export async function renderChat(root, conversationId) {
 
     openSheet(node, { onClose: cleanup });
     cancel.addEventListener('click', () => closeSheet());
+    flipBtn.addEventListener('click', switchCircleCamera);
     primary.addEventListener('click', () => {
       if (pendingBlob) sendPending();
       else if (recording) stopRecorder();
@@ -691,18 +758,11 @@ export async function renderChat(root, conversationId) {
         if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
           throw new Error('unsupported');
         }
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } },
-          audio: true,
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((track) => track.stop());
-          return;
-        }
-        previewEl.srcObject = stream;
-        await previewEl.play().catch(() => {});
+        await openCamera('user');
+        if (cancelled) return;
         circleRec.classList.remove('is-connecting');
         hint.textContent = 'Нажмите «Начать запись».';
+        flipBtn.disabled = false;
         primary.disabled = false;
         primary.textContent = 'Начать запись';
       } catch (error) {

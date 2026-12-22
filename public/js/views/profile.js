@@ -261,6 +261,7 @@ export async function renderMe(root) {
         <div class="sheet__body">
           <div class="recorder">
             <video autoplay muted playsinline></video>
+            <button class="recorder__flip" type="button" data-action="switch-camera" aria-label="Переключить камеру" disabled>${icon('refresh')}<span>Сменить камеру</span></button>
             <div class="recorder__timer" hidden><i></i><span data-role="timer">0:00</span></div>
           </div>
           <div class="recorder__controls">
@@ -281,6 +282,7 @@ export async function renderMe(root) {
     const timerHost = sheet.querySelector('.recorder__timer');
     const timerLabel = sheet.querySelector('[data-role="timer"]');
     const toggle = sheet.querySelector('[data-action="toggle"]');
+    const switchBtn = sheet.querySelector('[data-action="switch-camera"]');
     const hint = sheet.querySelector('[data-role="hint"]');
 
     const stopStream = () => {
@@ -289,19 +291,75 @@ export async function renderMe(root) {
       stream = null;
     };
 
+    let facing = 'user';
+    let switching = false;
+
+    function cameraConstraints(mode) {
+      return {
+        video: { facingMode: { ideal: mode }, width: { ideal: 720 }, height: { ideal: 1280 } },
+        audio: true,
+      };
+    }
+
+    function updateCameraSwitch() {
+      const label = facing === 'environment' ? 'Включить фронтальную камеру' : 'Включить заднюю камеру';
+      switchBtn.setAttribute('aria-label', label);
+      switchBtn.title = label;
+    }
+
+    async function startPreview(mode) {
+      const nextStream = await navigator.mediaDevices.getUserMedia(cameraConstraints(mode));
+      const actual = nextStream.getVideoTracks()[0]?.getSettings?.().facingMode;
+      facing = actual === 'environment' || actual === 'user' ? actual : mode;
+      stream = nextStream;
+      videoEl.srcObject = stream;
+      updateCameraSwitch();
+      await videoEl.play().catch(() => {});
+    }
+
+    async function switchCamera() {
+      if (switching || !stream || (recorder && recorder.state === 'recording')) return;
+      switching = true;
+      switchBtn.disabled = true;
+      toggle.disabled = true;
+      const previousFacing = facing;
+      const nextFacing = previousFacing === 'user' ? 'environment' : 'user';
+      stopStream();
+      try {
+        await startPreview(nextFacing);
+        hint.textContent =
+          facing === previousFacing
+            ? 'Другая камера на этом устройстве не найдена.'
+            : facing === 'environment'
+              ? 'Задняя камера включена.'
+              : 'Фронтальная камера включена.';
+      } catch {
+        try {
+          await startPreview(previousFacing);
+          hint.textContent = 'Не удалось переключить камеру. Вернули прежнюю.';
+        } catch {
+          hint.textContent = 'Камера недоступна. Разрешите доступ в браузере.';
+        }
+      } finally {
+        switching = false;
+        switchBtn.disabled = !stream;
+        toggle.disabled = !stream;
+      }
+    }
+
+    switchBtn.addEventListener('click', switchCamera);
+
     openSheet(sheet, { onClose: stopStream });
 
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 } },
-          audio: true,
-        });
-        videoEl.srcObject = stream;
+        await startPreview('user');
+        switchBtn.disabled = false;
       } catch {
         hint.textContent = 'Камера недоступна. Разрешите доступ в браузере или загрузите готовый файл.';
         toggle.disabled = true;
         toggle.style.opacity = '0.4';
+        switchBtn.disabled = true;
       }
     })();
 
@@ -337,6 +395,8 @@ export async function renderMe(root) {
         const blob = new Blob(chunks, { type: 'video/webm' });
         if (!blob.size) {
           hint.textContent = 'Запись пустая — попробуйте снова';
+          toggle.disabled = false;
+          switchBtn.disabled = !stream;
           return;
         }
         toggle.disabled = true;
@@ -360,11 +420,13 @@ export async function renderMe(root) {
         } catch (error) {
           hint.textContent = error.message || 'Не удалось сохранить видео';
           toggle.disabled = false;
+          switchBtn.disabled = !stream;
         }
       };
       recorder.start(200);
       startedAt = Date.now();
       toggle.classList.add('is-recording');
+      switchBtn.disabled = true;
       timerHost.hidden = false;
       hint.textContent = 'Идёт запись. Нажмите ещё раз, чтобы остановить.';
       timer = setInterval(() => {

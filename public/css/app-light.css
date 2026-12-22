@@ -3664,6 +3664,29 @@ html.is-telegram .tabbar {
   line-height: 1.15;
 }
 
+.msg-rec__flip {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper-hi);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  cursor: pointer;
+}
+
+.msg-rec__flip svg {
+  width: 18px;
+  height: 18px;
+}
+
+.msg-rec__flip:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .voice-rec {
   display: flex;
   flex-direction: column;
@@ -4627,6 +4650,37 @@ html.is-telegram .tabbar {
   display: block;
   margin-top: 4px;
   color: var(--muted);
+}
+
+.recorder__flip {
+  position: absolute;
+  z-index: 4;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper-hi);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.recorder__flip svg {
+  width: 13px;
+  height: 13px;
+}
+
+.recorder__flip:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* the viewer's own profile is a separate first slide */

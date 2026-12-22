@@ -5,6 +5,7 @@ import { requireUser } from '../auth.js';
 import { feedItemView, videoView, subscriptionView, publicRules } from '../serialize.js';
 import { legalMeta } from '../legal.js';
 import { globalAppUrl } from '../globalEntry.js';
+import { notifyLikeReceived } from '../notifications.js';
 
 export function registerFeedRoutes(router) {
   router.get('/api/meta', async ({ res, user }) => {
@@ -186,6 +187,7 @@ export function registerFeedRoutes(router) {
         params.id,
         now(),
       );
+      void notifyLikeReceived(params.id, me);
     }
     sendJson(res, 200, {
       liked: !existing,

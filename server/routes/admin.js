@@ -16,6 +16,7 @@ import {
   ADMIN_SESSION_TTL_MS,
 } from '../adminAuth.js';
 import { meView } from '../serialize.js';
+import { notifyModerationResult } from '../notifications.js';
 import {
   adminStats,
   moderationProfiles,
@@ -151,6 +152,9 @@ export function registerAdminRoutes(router) {
     db.prepare(
       'INSERT INTO moderation_log (user_id, admin_id, action, created_at) VALUES (?,?,?,?)',
     ).run(target.id, admin.id, status, at);
+    if (status === 'approved' || status === 'rejected') {
+      void notifyModerationResult(target.id, { kind: 'profile', status });
+    }
     sendJson(res, 200, { ok: true, id: target.id, moderationStatus: status });
   });
 
@@ -161,7 +165,7 @@ export function registerAdminRoutes(router) {
     if (!['pending', 'approved', 'rejected'].includes(status)) {
       throw badRequest('Некорректный статус модерации видео');
     }
-    const video = db.prepare('SELECT id FROM videos WHERE id = ?').get(params.id);
+    const video = db.prepare('SELECT id, user_id FROM videos WHERE id = ?').get(params.id);
     if (!video) throw notFound('Видео не найдено');
     const at = now();
     const note = String(body.note || '').trim().slice(0, 500);
@@ -171,6 +175,9 @@ export function registerAdminRoutes(router) {
     db.prepare(
       'INSERT INTO video_moderation_log (video_id, admin_id, action, note, created_at) VALUES (?,?,?,?,?)',
     ).run(video.id, admin.id, status, note, at);
+    if (status === 'approved' || status === 'rejected') {
+      void notifyModerationResult(video.user_id, { kind: 'video', status, note });
+    }
     sendJson(res, 200, { ok: true, id: video.id, moderationStatus: status });
   });
 

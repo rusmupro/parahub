@@ -7,6 +7,7 @@ import { sendJson, readJson, badRequest, notFound, forbidden, HttpError, sendFil
 import { requireUser, requireSubscription, validators, rateLimit } from '../auth.js';
 import { conversationView, messageView } from '../serialize.js';
 import { hasActiveSubscription } from '../db.js';
+import { notifyNewMessage } from '../notifications.js';
 
 const CHAT_MEDIA_ROOT = path.join(config.dataDir, 'chat-media');
 const CHAT_MEDIA_TYPES = {
@@ -124,6 +125,8 @@ export function registerChatRoutes(router) {
       at,
     );
     db.prepare('UPDATE conversations SET last_message_at = ? WHERE id = ?').run(at, conversation.id);
+    const recipientId = conversation.user_a === me.id ? conversation.user_b : conversation.user_a;
+    void notifyNewMessage(recipientId, me, conversation.id, 'text', text);
     sendJson(res, 201, {
       message: messageView(db.prepare('SELECT * FROM messages WHERE id = ?').get(id), me.id),
       conversation: conversationView(
@@ -244,6 +247,8 @@ export function registerChatRoutes(router) {
         at,
       );
       db.prepare('UPDATE conversations SET last_message_at = ? WHERE id = ?').run(at, conversation.id);
+      const recipientId = conversation.user_a === me.id ? conversation.user_b : conversation.user_a;
+      void notifyNewMessage(recipientId, me, conversation.id, kind, '');
     } catch (error) {
       await fs.promises.rm(finalPath, { force: true });
       throw error;

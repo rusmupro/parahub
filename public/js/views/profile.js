@@ -21,6 +21,7 @@ import { openAccountMergeSheet } from '../accountMerge.js';
 import { openPhoneCamera, planPortraitRecording } from '../camera.js';
 import { presenceHtml } from '../presence.js';
 import { sharedInterests } from '../compatibility.js';
+import { mountPushSettings, pushSettingsMarkup } from '../push.js';
 
 export async function renderMe(root) {
   if (!store.me) {
@@ -110,6 +111,7 @@ export async function renderMe(root) {
         ${subscriptionCard(sub)}
         ${referralCard(store.referral)}
         ${loginMethodsCard(store.identities, store.hasPassword)}
+        ${pushSettingsMarkup()}
 
         <div class="block">
           <div class="block__head">
@@ -158,6 +160,7 @@ export async function renderMe(root) {
   const videoHost = root.querySelector('[data-role="video"]');
 
   renderVideoPreview(videoHost, video);
+  void mountPushSettings(root);
 
   root.querySelector('[data-action="logout"]').addEventListener('click', async () => {
     await api.post('/api/auth/logout', {}).catch(() => {});

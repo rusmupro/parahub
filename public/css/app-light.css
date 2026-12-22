@@ -5175,3 +5175,18 @@ html.is-telegram .tabbar {
   width: 11px;
   height: 11px;
 }
+
+.push-settings__status {
+  margin: 8px 0 10px;
+  text-align: left;
+}
+
+.push-settings .btn {
+  width: 100%;
+}
+
+.push-settings.is-enabled .pill {
+  border-color: var(--ink);
+  background: var(--accent);
+  color: var(--ink);
+}

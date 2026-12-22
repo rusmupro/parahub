@@ -1,5 +1,5 @@
 /* PARAHUB service worker: makes the app installable and lets the shell open offline. */
-const VERSION = 'parahub-shell-v51';
+const VERSION = 'parahub-shell-v52';
 const CACHE = `parahub-${VERSION}`;
 
 const APP_SHELL = [
@@ -15,6 +15,8 @@ const APP_SHELL = [
   '/js/installBanner.js',
   '/js/presence.js',
   '/js/compatibility.js',
+  '/js/push.js',
+  '/js/pwa.js',
   '/js/app.js',
   '/js/icons.js',
   '/js/router.js',
@@ -105,5 +107,40 @@ self.addEventListener('fetch', (event) => {
         return response;
       })
       .catch(async () => (await caches.match(request, { ignoreSearch: true })) || Response.error()),
+  );
+});
+
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { body: event.data ? event.data.text() : '' };
+  }
+  const title = payload.title || 'PARAHUB';
+  const options = {
+    body: payload.body || '',
+    icon: '/img/icon-192.png',
+    badge: '/img/icon-192.png',
+    data: { url: payload.url || '/app' },
+    ...(payload.tag ? { tag: payload.tag } : {}),
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || '/app', self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const existing = windows.find((client) => new URL(client.url).origin === self.location.origin);
+      if (existing) {
+        await existing.focus().catch(() => {});
+        if (typeof existing.navigate === 'function') await existing.navigate(target).catch(() => {});
+        return;
+      }
+      await self.clients.openWindow(target);
+    })(),
   );
 });

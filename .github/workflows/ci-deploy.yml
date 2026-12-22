@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install runtime dependencies
+        run: npm install --no-audit --no-fund
       - name: API contract tests
         run: node test/api.test.js
 
@@ -51,4 +53,4 @@ jobs:
             -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes" \
             ./ root@5.42.110.164:/opt/parahub/
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes root@5.42.110.164 \
-            'systemctl restart parahub && sleep 1 && systemctl is-active parahub'
+            'cd /opt/parahub && npm install --omit=dev --no-audit --no-fund && systemctl restart parahub && sleep 1 && systemctl is-active parahub'

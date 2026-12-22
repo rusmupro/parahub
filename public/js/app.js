@@ -25,6 +25,37 @@ function showWelcomeAfterAuth() {
   setTimeout(() => maybeShowIntro(), 400);
 }
 
+async function fallbackReachable(origin) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    await fetch(`${origin}/api/health`, {
+      mode: 'no-cors',
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: controller.signal,
+    });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function redirectToFallback() {
+  if (!store.fallbackUrl) return false;
+  try {
+    const fallback = new URL(store.fallbackUrl, location.origin);
+    if (fallback.origin === location.origin) return false;
+    if (!(await fallbackReachable(fallback.origin))) return false;
+    location.replace(`${fallback.origin}/app${location.search}${location.hash}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const ROUTES = [
   { pattern: /^\/feed\/?$/, tab: 'feed', title: 'Лента', render: (root) => renderFeed(root) },
   { pattern: /^\/likes\/?$/, tab: 'likes', title: 'Симпатии', render: (root) => renderLikes(root) },
@@ -157,6 +188,7 @@ async function start() {
     await bootstrap();
   } catch (error) {
     console.error(error);
+    if (error?.code === 'network' && (await redirectToFallback())) return;
     toast('Сервер недоступен', 'error', 4000);
   }
 

@@ -10,6 +10,7 @@ export const store = {
   invitedBy: null,
   identities: [],
   hasPassword: false,
+  fallbackUrl: '',
   plans: [],
   rules: {},
   legal: { version: '', required: [], documents: [], accepted: {}, needsAcceptance: false },
@@ -24,6 +25,12 @@ export const store = {
     filters: { city: '', gender: '', ageMin: 18, ageMax: 99, sort: 'for-you' },
   },
 };
+
+try {
+  store.fallbackUrl = localStorage.getItem('parahub.fallbackUrl') || '';
+} catch {
+  /* private mode / storage unavailable */
+}
 
 const bus = new EventTarget();
 export const on = (name, handler) => bus.addEventListener(name, (event) => handler(event.detail));
@@ -66,6 +73,13 @@ export async function bootstrap() {
   store.rules = me.rules || meta.rules || {};
   store.legal = me.legal || meta.legal || store.legal;
   store.cities = meta.cities || [];
+  store.fallbackUrl = typeof meta.fallbackUrl === 'string' ? meta.fallbackUrl : '';
+  try {
+    if (store.fallbackUrl) localStorage.setItem('parahub.fallbackUrl', store.fallbackUrl);
+    else localStorage.removeItem('parahub.fallbackUrl');
+  } catch {
+    /* private mode / storage unavailable */
+  }
   applyMe(me);
   return { me, meta };
 }

@@ -42,6 +42,7 @@ export async function renderFeed(root) {
   const state = {
     loading: false,
     done: false,
+    failed: false,
     active: null,
     viewed: new Set(),
     observer: null,
@@ -70,6 +71,7 @@ export async function renderFeed(root) {
   function applyFilters(next) {
     store.feed.filters = next;
     state.done = false;
+    state.failed = false;
     state.active = null;
     clearTimeout(state.hintTimer);
     clearTimeout(state.autoCollapseTimer);
@@ -425,7 +427,7 @@ export async function renderFeed(root) {
   }
 
   async function loadPage() {
-    if (state.loading || state.done) return;
+    if (state.loading || state.done || state.failed) return;
     state.loading = true;
     const f = store.feed.filters;
     const params = new URLSearchParams({
@@ -456,7 +458,7 @@ export async function renderFeed(root) {
         if (first) activate(first);
       }
     } catch (error) {
-      toast(error.message || 'Лента не загрузилась', 'error');
+      state.failed = true;
       renderTail(true);
     } finally {
       state.loading = false;
@@ -465,6 +467,37 @@ export async function renderFeed(root) {
 
   function renderTail(isError = false) {
     scroll.querySelector('.feed-end, .feed-loading')?.remove();
+    if (isError) {
+      const fallback = (() => {
+        if (!store.fallbackUrl) return null;
+        try {
+          const url = new URL(store.fallbackUrl, location.origin);
+          return url.origin !== location.origin ? url.href : null;
+        } catch {
+          return null;
+        }
+      })();
+      const errorEnd = el(`
+        <div class="feed-end feed-end--error">
+          <span class="empty__icon">${icon('alert')}</span>
+          <h3>Нет связи с сервером</h3>
+          <p>Проверьте интернет или VPN. Если VPN блокирует основной адрес, попробуйте резервный.</p>
+          <button class="btn" type="button" data-action="retry-feed">${icon('refresh')} Повторить</button>
+          ${fallback ? `<a class="btn btn--ghost" data-action="use-fallback" href="${esc(fallback)}">${icon('logout')} Открыть резервный адрес</a>` : ''}
+        </div>
+      `);
+      errorEnd.querySelector('[data-action="retry-feed"]').addEventListener('click', () => {
+        if (state.loading) return;
+        state.failed = false;
+        errorEnd.remove();
+        const loading = el('<div class="feed-loading feed-end"><p>Загружаем анкеты…</p></div>');
+        scroll.append(loading);
+        loadPage();
+      });
+      scroll.append(errorEnd);
+      loader.disconnect();
+      return;
+    }
     if (state.done) {
       const hasItems = store.feed.items.length > 0;
       const end = el(`

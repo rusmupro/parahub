@@ -82,9 +82,13 @@ let toastTimer = 0;
 export function toast(message, type = 'ok', ms = 2600) {
   const root = document.getElementById('toast-root');
   if (!root) return;
+  const key = JSON.stringify([type, message]);
+  if ([...root.children].some((child) => child.dataset.toastKey === key)) return;
   const iconName = type === 'error' ? 'alert' : type === 'warn' ? 'lock' : 'check';
   const node = el(`<div class="toast toast--${type}">${icon(iconName)}<span>${esc(message)}</span></div>`);
+  node.dataset.toastKey = key;
   root.append(node);
+  while (root.children.length > 3) root.firstElementChild?.remove();
   const remove = () => {
     node.classList.add('is-leaving');
     setTimeout(() => node.remove(), 260);

@@ -401,12 +401,6 @@ main,
   text-transform: uppercase;
 }
 
-.kicker__star {
-  color: var(--tomato);
-  font-size: 20px;
-  line-height: 1;
-}
-
 .hero__title {
   margin: 0 0 14px;
   font-weight: 800;
@@ -1261,6 +1255,277 @@ main,
   cursor: pointer;
 }
 
+/* ============================================================
+   COMIC-MAGAZINE LAYER
+   Warm newsprint, caption boxes, speech balloons, halftone dots
+   and lettering on the same paper as the editorial page.
+   ============================================================ */
+
+.hero {
+  position: relative;
+  isolation: isolate;
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  top: 10%;
+  right: -3%;
+  width: min(48vw, 600px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background-image: radial-gradient(circle, rgba(11, 189, 183, 0.42) 1.35px, transparent 1.65px);
+  background-size: 12px 12px;
+  -webkit-mask-image: radial-gradient(circle, #000 26%, transparent 69%);
+  mask-image: radial-gradient(circle, #000 26%, transparent 69%);
+  transform: rotate(-7deg);
+}
+
+.kicker {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.kicker__tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px 4px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: var(--yellow);
+  box-shadow: 3px 3px 0 var(--ink);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  transform: rotate(-1.5deg);
+}
+
+.label {
+  display: inline-flex;
+  width: fit-content;
+  gap: 8px;
+  padding: 5px 11px 5px 6px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper-hi);
+  box-shadow: 4px 4px 0 var(--ink);
+  transform: rotate(-0.7deg);
+}
+
+.label span {
+  width: 30px;
+  height: 25px;
+  border-radius: 3px;
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.label--ink span {
+  background: var(--ink);
+  color: var(--paper-hi);
+}
+
+.handnote {
+  z-index: 7;
+  bottom: -14px;
+  left: 16%;
+  padding: 9px 14px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 16px 16px 16px 3px;
+  background: var(--paper-hi);
+  box-shadow: 4px 4px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  text-transform: uppercase;
+  transform: rotate(-3deg);
+}
+
+.handnote::after {
+  content: "";
+  position: absolute;
+  left: 25px;
+  bottom: -12px;
+  width: 20px;
+  height: 14px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 35% 100%);
+  transform: rotate(-4deg);
+}
+
+.stamp {
+  border-radius: 3px;
+  box-shadow: 3px 3px 0 var(--tomato);
+}
+
+.rule {
+  position: relative;
+  border-width: 3px;
+  border-radius: 8px;
+  background-image: radial-gradient(circle, rgba(17, 21, 19, 0.13) 1.05px, transparent 1.35px);
+  background-size: 12px 12px;
+}
+
+.rule:nth-child(1) {
+  rotate: -0.55deg;
+}
+
+.rule:nth-child(2) {
+  rotate: 0.5deg;
+}
+
+.rule:nth-child(3) {
+  rotate: -0.35deg;
+}
+
+.rule__icon {
+  border-radius: 9px;
+  background: var(--paper-hi);
+  box-shadow: 3px 3px 0 var(--ink);
+  transform: rotate(4deg);
+}
+
+.rule__num {
+  opacity: 0.3;
+}
+
+.rule__bubble {
+  position: absolute;
+  z-index: 1;
+  top: 77px;
+  right: 16px;
+  max-width: 170px;
+  padding: 5px 10px 4px;
+  border: 2px solid var(--ink);
+  border-radius: 12px 12px 4px 12px;
+  background: var(--paper-hi);
+  box-shadow: 3px 3px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.045em;
+  line-height: 1.16;
+  text-transform: uppercase;
+  transform: rotate(3deg);
+}
+
+.rule--white .rule__bubble {
+  background: var(--yellow);
+}
+
+.rule__bubble::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  bottom: -8px;
+  width: 14px;
+  height: 14px;
+  border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+.steps {
+  background-image: radial-gradient(rgba(17, 21, 19, 0.13) 1.1px, transparent 1.4px);
+  background-size: 15px 15px;
+}
+
+.step {
+  position: relative;
+  padding: 22px 22px 24px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: var(--paper-hi);
+  box-shadow: 7px 7px 0 var(--ink);
+}
+
+.step:nth-child(1) {
+  rotate: -0.55deg;
+}
+
+.step:nth-child(2) {
+  rotate: 0.5deg;
+}
+
+.step:nth-child(3) {
+  rotate: -0.3deg;
+}
+
+.step__num {
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--yellow);
+  box-shadow: 3px 3px 0 var(--ink);
+  color: var(--ink);
+}
+
+.step__shout {
+  position: absolute;
+  top: 18px;
+  right: 16px;
+  padding: 4px 9px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--yellow);
+  box-shadow: 3px 3px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  transform: rotate(4deg);
+}
+
+.step:nth-child(2) .step__shout {
+  background: var(--tomato);
+  color: var(--paper-hi);
+}
+
+.film__screen {
+  border-width: 3px;
+  border-radius: 8px;
+  box-shadow: 10px 10px 0 var(--ink), 17px 17px 0 var(--teal);
+}
+
+.film__video {
+  border-radius: 3px;
+}
+
+.film__caption {
+  padding: 5px 10px 4px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  box-shadow: 3px 3px 0 var(--ink);
+  transform: rotate(-2deg);
+}
+
+.final__bubble {
+  display: inline-block;
+  margin: 0 0 20px;
+  padding: 7px 15px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 16px 16px 4px 16px;
+  background: var(--paper-hi);
+  box-shadow: 4px 4px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+  text-transform: uppercase;
+  transform: rotate(-2deg);
+}
+
 /* ---------- reveal ---------- */
 
 .js .reveal {
@@ -1342,7 +1607,16 @@ main,
   }
 
   .rule__top {
-    margin-bottom: 26px;
+    margin-bottom: 12px;
+  }
+
+  .rule__bubble {
+    position: relative;
+    top: auto;
+    right: auto;
+    align-self: flex-start;
+    margin: 0 0 14px;
+    transform: rotate(-1.2deg);
   }
 
   .step p {

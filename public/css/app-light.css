@@ -103,17 +103,6 @@ h3,
   letter-spacing: -0.04em;
 }
 
-.hdr h1::before {
-  content: "✳";
-  display: inline-block;
-  margin-right: 8px;
-  color: var(--tomato);
-  font-family: Georgia, serif;
-  font-size: 0.72em;
-  font-weight: 400;
-  vertical-align: 1px;
-}
-
 /* ---------- controls ---------- */
 
 .icon-btn {

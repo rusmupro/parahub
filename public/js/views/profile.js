@@ -18,6 +18,7 @@ import { openPaywall, openPromoCode } from './paywall.js';
 import { showIntro } from './intro.js';
 import { openShareSheet } from '../share.js';
 import { openAccountMergeSheet } from '../accountMerge.js';
+import { openPhoneCamera, planPortraitRecording } from '../camera.js';
 
 export async function renderMe(root) {
   if (!store.me) {
@@ -277,6 +278,7 @@ export async function renderMe(root) {
 
     let stream = null;
     let recorder = null;
+    let composition = null;
     let chunks = [];
     let startedAt = 0;
     let timer = 0;
@@ -291,19 +293,14 @@ export async function renderMe(root) {
 
     const stopStream = () => {
       clearInterval(timer);
+      composition?.stop();
+      composition = null;
       stream?.getTracks().forEach((track) => track.stop());
       stream = null;
     };
 
     let facing = 'user';
     let switching = false;
-
-    function cameraConstraints(mode) {
-      return {
-        video: { facingMode: { ideal: mode }, width: { ideal: 720 }, height: { ideal: 1280 } },
-        audio: true,
-      };
-    }
 
     function updateCameraSwitch() {
       const label = facing === 'environment' ? 'Включить фронтальную камеру' : 'Включить заднюю камеру';
@@ -313,7 +310,7 @@ export async function renderMe(root) {
     }
 
     async function startPreview(mode) {
-      const nextStream = await navigator.mediaDevices.getUserMedia(cameraConstraints(mode));
+      const nextStream = await openPhoneCamera(mode);
       const track = nextStream.getVideoTracks()[0];
       const zoom = track?.getCapabilities?.().zoom;
       if (zoom && Number.isFinite(zoom.min) && zoom.min !== 1) {
@@ -325,6 +322,16 @@ export async function renderMe(root) {
       videoEl.srcObject = stream;
       updateCameraSwitch();
       await videoEl.play().catch(() => {});
+      if (videoEl.readyState < 2) {
+        await new Promise((resolve) => {
+          const finish = () => {
+            clearTimeout(timerFallback);
+            resolve();
+          };
+          const timerFallback = setTimeout(finish, 1500);
+          videoEl.addEventListener('loadeddata', finish, { once: true });
+        });
+      }
     }
 
     async function switchCamera() {
@@ -393,8 +400,11 @@ export async function renderMe(root) {
         ? 'video/webm;codecs=vp9'
         : 'video/webm';
       try {
-        recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2_500_000 });
+        composition = planPortraitRecording(videoEl, stream, { mirror: facing === 'user' });
+        recorder = new MediaRecorder(composition.stream, { mimeType: mime, videoBitsPerSecond: 2_500_000 });
       } catch {
+        composition?.stop();
+        composition = null;
         toast('Браузер не поддерживает запись видео', 'error');
         return;
       }
@@ -402,6 +412,8 @@ export async function renderMe(root) {
         if (event.data.size) chunks.push(event.data);
       };
       recorder.onstop = async () => {
+        composition?.stop();
+        composition = null;
         const blob = new Blob(chunks, { type: 'video/webm' });
         if (!blob.size) {
           hint.textContent = 'Запись пустая — попробуйте снова';

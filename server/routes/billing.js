@@ -11,6 +11,13 @@ export function registerBillingRoutes(router) {
   router.post('/api/billing/checkout', async ({ req, res, user }) => {
     const me = requireUser(user);
     rateLimit(`checkout:${me.id}`, { limit: 10, windowMs: 60_000 });
+    if (!config.monetization.directSalesEnabled) {
+      throw new HttpError(
+        403,
+        'direct_sales_disabled',
+        'Прямая оплата сейчас недоступна — откройте PARAHUB+ по промокоду или пригласите друга.',
+      );
+    }
     const body = await readJson(req);
     const plan = getPlan(body.planId);
     if (!plan) throw badRequest('Неизвестный тариф', 'unknown_plan');
@@ -63,7 +70,11 @@ export function registerBillingRoutes(router) {
   });
 
   router.get('/api/billing/plans', async ({ res }) => {
-    sendJson(res, 200, { plans: config.monetization.plans, currency: 'RUB' });
+    sendJson(res, 200, {
+      plans: config.monetization.plans,
+      currency: 'RUB',
+      directSalesEnabled: config.monetization.directSalesEnabled,
+    });
   });
 
   router.post('/api/billing/promo', async ({ req, res, user }) => {

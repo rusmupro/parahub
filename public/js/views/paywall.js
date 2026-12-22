@@ -1,5 +1,6 @@
 import { api } from '../api.js';
-import { isPremium, refreshMe, rerender, store } from '../store.js';
+import { directSalesEnabled, isPremium, refreshMe, rerender, store } from '../store.js';
+import { navigate } from '../router.js';
 import { closeSheet, el, esc, fmtPrice, icon, openSheet, plural, toast } from '../ui.js';
 
 const REASONS = {
@@ -25,6 +26,10 @@ export function openPaywall({ reason = 'messages', onSuccess = null } = {}) {
   }
 
   const copy = REASONS[reason] || REASONS.generic;
+  if (!directSalesEnabled()) {
+    openAccessOptions({ copy, onSuccess });
+    return;
+  }
   const plans = store.plans.length ? store.plans : [];
   let selectedId = plans.find((plan) => plan.id === 'month')?.id || plans[0]?.id;
   let busy = false;
@@ -132,6 +137,66 @@ export function openPaywall({ reason = 'messages', onSuccess = null } = {}) {
       toast(error.message || 'Не удалось оплатить', 'error');
     }
   });
+}
+
+function openAccessOptions({ copy, onSuccess = null }) {
+  const welcomeDays = store.rules?.welcomeDays || 7;
+  const rewardDays = store.rules?.referralRewardDays || 7;
+  const node = el(`
+    <section class="sheet sheet--paywall sheet--paywall-access" data-autofocus="off">
+      <div class="sheet__handle"></div>
+      <header class="sheet__head">
+        <h2 class="sheet__title">${icon('crown')} ${esc(copy.title)}</h2>
+        <p class="sheet__sub">${esc(copy.sub)}</p>
+      </header>
+      <div class="sheet__body">
+        <div class="paywall-hero paywall-hero--access">
+          <span class="paywall-hero__crown">${icon('crown')}</span>
+          <div>
+            <b>Два способа открыть PARAHUB+</b>
+            <span>Новым аккаунтам — ${welcomeDays} дней подписки в подарок</span>
+          </div>
+        </div>
+        <div class="paywall-routes">
+          <article class="paywall-route">
+            <span class="paywall-route__icon">${icon('star')}</span>
+            <div class="paywall-route__copy">
+              <b>Промокод</b>
+              <span>Введите код — срок подписки сложится с уже оставшимися днями.</span>
+            </div>
+            <button class="btn paywall-route__btn" type="button" data-action="promo">Ввести код</button>
+          </article>
+          <article class="paywall-route">
+            <span class="paywall-route__icon">${icon('users')}</span>
+            <div class="paywall-route__copy">
+              <b>Пригласить друга</b>
+              <span>+${rewardDays} дней, когда друг зарегистрируется по вашей ссылке, добавит видео и заполнит «О себе».</span>
+            </div>
+            <button class="btn btn--ghost paywall-route__btn" type="button" data-action="invite">Моя ссылка</button>
+          </article>
+        </div>
+        <ul class="perks">
+          ${['Неограниченные сообщения и ответы', 'Видно, кто вас лайкнул', 'Приоритет в ленте и бейдж PARAHUB+']
+            .map((perk) => `<li>${icon('check')}${esc(perk)}</li>`)
+            .join('')}
+        </ul>
+        <p class="paywall-note">Промокод действует один раз. Бонус за друга начисляется после заполнения его профиля.</p>
+      </div>
+      <div class="sheet__foot">
+        <button class="link" type="button" data-action="close">Позже</button>
+      </div>
+    </section>
+  `);
+  openSheet(node);
+  node.querySelector('[data-action="promo"]').addEventListener('click', () => {
+    closeSheet();
+    openPromoCode({ onSuccess });
+  });
+  node.querySelector('[data-action="invite"]').addEventListener('click', () => {
+    closeSheet();
+    navigate('/me');
+  });
+  node.querySelector('[data-action="close"]').addEventListener('click', () => closeSheet());
 }
 
 export function openPromoCode({ onSuccess = null } = {}) {

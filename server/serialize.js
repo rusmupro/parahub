@@ -27,6 +27,7 @@ export function publicRules() {
     freeConversations: config.monetization.freeConversations,
     welcomeDays: config.monetization.welcomeDays,
     referralRewardDays: config.monetization.referralRewardDays,
+    directSalesEnabled: config.monetization.directSalesEnabled,
   };
 }
 

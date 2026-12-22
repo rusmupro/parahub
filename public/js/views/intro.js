@@ -1,5 +1,5 @@
 import { el, icon, isSheetOpen } from '../ui.js';
-import { store } from '../store.js';
+import { directSalesEnabled, store } from '../store.js';
 import { navigate } from '../router.js';
 import { openAuth } from './auth.js';
 
@@ -52,11 +52,14 @@ export function showIntro({ force = false } = {}) {
 
   const plans = store.plans.length ? store.plans : [];
   const welcomeDays = store.rules?.welcomeDays || 7;
-  const priceLine = plans.length
-    ? plans
-        .map((plan) => `${plan.price.toLocaleString('ru-RU')} ₽ / ${plan.id === 'week' ? 'нед' : plan.id === 'year' ? 'год' : 'мес'}`)
-        .join(' · ')
-    : '299 ₽ / нед · 899 ₽ / мес · 4 990 ₽ / год';
+  const salesEnabled = directSalesEnabled();
+  const priceLine = salesEnabled
+    ? plans.length
+      ? plans
+          .map((plan) => `${plan.price.toLocaleString('ru-RU')} ₽ / ${plan.id === 'week' ? 'нед' : plan.id === 'year' ? 'год' : 'мес'}`)
+          .join(' · ')
+      : '299 ₽ / нед · 899 ₽ / мес · 4 990 ₽ / год'
+    : 'Открыть PARAHUB+: промокод или приглашение друга';
   const accountLabel = store.me ? 'Моя анкета' : 'Войти или создать аккаунт';
   const accountIcon = store.me ? 'user' : 'logout';
 
@@ -138,7 +141,7 @@ export function showIntro({ force = false } = {}) {
             <div class="tour__copy">
               <p class="tour__kicker">шаг 3 · общайся</p>
               <h2 id="tour-title-3">Симпатия? <em>Напиши.</em></h2>
-              <p class="tour__text">Переписка открывается в PARAHUB+. Новым аккаунтам — ${welcomeDays} дней бесплатно. Отмена — в один клик.</p>
+              <p class="tour__text">Переписка открывается в PARAHUB+. Новым аккаунтам — ${welcomeDays} дней бесплатно. ${salesEnabled ? 'Отмена — в один клик.' : 'Дальше — промокод или приглашение друга.'}</p>
               <p class="tour__fine">${priceLine}</p>
             </div>
           </section>

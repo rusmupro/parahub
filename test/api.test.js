@@ -173,7 +173,15 @@ async function main() {
   fs.mkdirSync(dataDir, { recursive: true });
 
   const server = spawn(process.execPath, [path.join(root, 'server', 'index.js')], {
-    env: { ...process.env, PORT: String(PORT), PARAHUB_DATA_DIR: dataDir, PARAHUB_LOG: '0' },
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      PARAHUB_DATA_DIR: dataDir,
+      PARAHUB_LOG: '0',
+      // Keep exercising the preserved demo checkout in the contract suite;
+      // production has direct sales hidden by default.
+      PARAHUB_DIRECT_SALES: '1',
+    },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
 

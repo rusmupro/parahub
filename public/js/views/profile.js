@@ -1,5 +1,5 @@
 import { api, uploadVideo } from '../api.js';
-import { isPremium, refreshMe, rerender, resetStore, store } from '../store.js';
+import { directSalesEnabled, isPremium, refreshMe, rerender, resetStore, store } from '../store.js';
 import { navigate } from '../router.js';
 import {
   avatar,
@@ -66,6 +66,7 @@ export async function renderMe(root) {
   const sub = store.subscription;
   const stats = store.stats || { likesReceived: 0, likesGiven: 0, views: 0 };
   const interests = me.interests || [];
+  const salesEnabled = directSalesEnabled();
 
   root.innerHTML = `
     <section class="screen screen--profile">
@@ -134,7 +135,7 @@ export async function renderMe(root) {
             <label class="field"><span>Интересы (через запятую)</span><input class="input" name="interests" value="${esc(interests.join(', '))}" placeholder="горы, музыка, кофе" /></label>
             <div class="form-error" data-role="error" hidden></div>
             <button class="btn" type="submit">Сохранить</button>
-            <button class="link" type="button" data-action="rules" style="display:block;margin:12px auto 0;font-size:12px">Тур по PARAHUB и тарифы</button>
+            <button class="link" type="button" data-action="rules" style="display:block;margin:12px auto 0;font-size:12px">${salesEnabled ? 'Тур по PARAHUB и тарифы' : 'Тур по PARAHUB'}</button>
             <p class="form-note" style="margin-top:10px"><a href="https://t.me/parahub_app?start=report" target="_blank" rel="noopener">Что-то не работает? Написать в поддержку в Telegram</a></p>
             <p class="form-note legal-links">
               <a href="/legal/offer" target="_blank" rel="noopener">Публичная оферта</a>
@@ -516,6 +517,7 @@ function inviteProgressCard(invitedBy, profile) {
 function subscriptionCard(sub) {
   const monthPlan = store.plans.find((plan) => plan.id === 'month') || store.plans[0];
   const monthPrice = fmtPrice(monthPlan?.price || 899);
+  const salesEnabled = directSalesEnabled();
   if (sub?.active) {
     const lifetime = Boolean(sub.lifetime);
     const until = new Date(sub.expiresAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
@@ -532,7 +534,8 @@ function subscriptionCard(sub) {
           <li>${icon('check')} Сообщения без ограничений</li>
           <li>${icon('check')} Видно, кто вас лайкнул</li>
         </ul>
-        ${lifetime ? '' : `<button class="btn" type="button" data-action="extend">${icon('plus')} Продлить · ${monthPrice}</button>`}
+        ${!salesEnabled && !lifetime ? `<p class="form-note sub-card__alt">Продлить PARAHUB+ можно промокодом или приглашением нового друга.</p>` : ''}
+        ${lifetime || !salesEnabled ? '' : `<button class="btn" type="button" data-action="extend">${icon('plus')} Продлить · ${monthPrice}</button>`}
         ${lifetime ? '' : `<button class="link" type="button" data-action="promo" style="display:block;margin:10px auto 0;font-size:12px">У меня есть промокод</button>`}
         ${lifetime ? '' : `<button class="link" type="button" data-action="cancel-sub" style="display:block;margin:10px auto 0;font-size:12px">Отменить подписку</button>`}
       </div>`;
@@ -551,7 +554,7 @@ function subscriptionCard(sub) {
         <li>${icon('check')} Кто меня лайкнул</li>
         <li>${icon('check')} Приоритет в ленте и бейдж</li>
       </ul>
-      <button class="btn" type="button" data-action="paywall">${icon('lock')} Открыть сообщения</button>
+      <button class="btn" type="button" data-action="paywall">${icon(salesEnabled ? 'lock' : 'star')} ${salesEnabled ? 'Открыть сообщения' : 'Как открыть PARAHUB+'}</button>
       <button class="link" type="button" data-action="promo" style="display:block;margin:10px auto 0;font-size:12px">У меня есть промокод</button>
     </div>`;
 }

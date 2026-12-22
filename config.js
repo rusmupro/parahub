@@ -49,6 +49,10 @@ export const config = {
     // A free user can start this many conversations before the paywall kicks in
     // (0 = the composer is always locked).
     freeConversations: 0,
+    // Direct ruble checkout/renewal is hidden and refused. PARAHUB+ is opened
+    // by promo codes or referral rewards; set PARAHUB_DIRECT_SALES=1 to restore
+    // the preserved demo checkout without touching the API layer.
+    directSalesEnabled: process.env.PARAHUB_DIRECT_SALES === '1',
     // Welcome gift: every newly registered account gets PARAHUB+ free for this
     // many days. It stacks with paid plans and referral bonuses.
     welcomeDays: 7,

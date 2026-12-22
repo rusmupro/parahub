@@ -31,6 +31,11 @@ export function isPremium() {
   return Boolean(store.subscription && store.subscription.active);
 }
 
+/** Direct ruble checkout/renewal is hidden unless the server explicitly enables it. */
+export function directSalesEnabled() {
+  return store.rules?.directSalesEnabled !== false;
+}
+
 export function applyMe(payload) {
   store.me = payload.user || null;
   store.subscription = payload.subscription || null;

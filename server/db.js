@@ -68,6 +68,14 @@ CREATE TABLE IF NOT EXISTS likes (
   PRIMARY KEY (liker_id, target_id)
 );
 
+CREATE TABLE IF NOT EXISTS profile_skips (
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  target_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, target_id)
+);
+CREATE INDEX IF NOT EXISTS idx_profile_skips_target ON profile_skips(target_id);
+
 CREATE TABLE IF NOT EXISTS views (
   id         TEXT PRIMARY KEY,
   viewer_id  TEXT REFERENCES users(id) ON DELETE SET NULL,

@@ -56,6 +56,10 @@ export function registerFeedRoutes(router) {
     if (user) {
       where.push('u.id != ?');
       whereParams.push(user.id);
+      where.push(
+        'NOT EXISTS (SELECT 1 FROM profile_skips ps WHERE ps.user_id = ? AND ps.target_id = u.id)',
+      );
+      whereParams.push(user.id);
     }
 
     const orderParams = [];
@@ -185,6 +189,19 @@ export function registerFeedRoutes(router) {
       ),
       free: config.monetization.likesAreFree,
     });
+  });
+
+  router.post('/api/skips/:id', async ({ res, params, user }) => {
+    const me = requireUser(user);
+    if (me.id === params.id) throw badRequest('Нельзя пропустить себя');
+    const target = db.prepare('SELECT id, moderation_status FROM users WHERE id = ?').get(params.id);
+    if (!target || target.moderation_status !== 'approved') throw notFound('Профиль не найден');
+    db.prepare('INSERT OR IGNORE INTO profile_skips (user_id, target_id, created_at) VALUES (?,?,?)').run(
+      me.id,
+      params.id,
+      now(),
+    );
+    sendJson(res, 200, { skipped: true });
   });
 
   router.get('/api/likes/me', async ({ res, user }) => {

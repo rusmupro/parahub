@@ -79,20 +79,34 @@ export function el(html) {
 
 let toastTimer = 0;
 
-export function toast(message, type = 'ok', ms = 2600) {
+export function toast(message, type = 'ok', ms = 2600, action = null) {
   const root = document.getElementById('toast-root');
   if (!root) return;
-  const key = JSON.stringify([type, message]);
+  const key = JSON.stringify([type, message, action?.label || '']);
   if ([...root.children].some((child) => child.dataset.toastKey === key)) return;
   const iconName = type === 'error' ? 'alert' : type === 'warn' ? 'lock' : 'check';
-  const node = el(`<div class="toast toast--${type}">${icon(iconName)}<span>${esc(message)}</span></div>`);
+  const actionButton = action?.label
+    ? `<button class="toast__action" type="button">${esc(action.label)}</button>`
+    : '';
+  const node = el(`<div class="toast toast--${type}${actionButton ? ' toast--action' : ''}">${icon(iconName)}<span>${esc(message)}</span>${actionButton}</div>`);
   node.dataset.toastKey = key;
   root.append(node);
   while (root.children.length > 3) root.firstElementChild?.remove();
+  let removed = false;
   const remove = () => {
+    if (removed) return;
+    removed = true;
     node.classList.add('is-leaving');
     setTimeout(() => node.remove(), 260);
   };
+  node.querySelector('.toast__action')?.addEventListener('click', () => {
+    remove();
+    try {
+      action.onClick?.();
+    } catch {
+      /* action errors are handled by its owner */
+    }
+  });
   setTimeout(remove, ms);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {

@@ -260,6 +260,10 @@ export async function renderFeed(root) {
               <span class="rail-btn__hint">${own ? 'Себя лайкнуть нельзя' : 'Лайкнуть'}</span>
               <span class="rail-btn__label" data-role="likes">${fmtCount(user.likesCount)}</span>
             </button>
+            ${own ? '' : `<button class="rail-btn" type="button" data-action="skip" aria-label="Пропустить анкету">
+              <span class="rail-btn__icon">${icon('close')}</span>
+              <span class="rail-btn__hint">Пропустить</span>
+            </button>`}
           </div>
         </div>
         <div class="card__info">
@@ -304,6 +308,7 @@ export async function renderFeed(root) {
     node.querySelector('[data-action="share"]').addEventListener('click', () => share(item));
     node.querySelector('[data-action="sound"]').addEventListener('click', toggleSound);
     node.querySelector('[data-action="toggle-info"]').addEventListener('click', () => toggleInfo(node));
+    node.querySelector('[data-action="skip"]')?.addEventListener('click', () => skipCard(item, node));
 
     // tap = play/pause, double tap = like
     let lastTap = 0;
@@ -345,6 +350,48 @@ export async function renderFeed(root) {
     button.querySelector('[data-role="likes"]').textContent = fmtCount(item.user.likesCount);
   }
 
+  async function skipCard(item, card) {
+    if (item.isOwn) return;
+    if (!store.me) {
+      openAuth({ hint: 'Чтобы скрывать неподходящие анкеты, нужен только бесплатный аккаунт.' });
+      return;
+    }
+    const button = card.querySelector('[data-action="skip"]');
+    if (button) button.disabled = true;
+    try {
+      await api.post(`/api/skips/${item.user.id}`);
+    } catch (error) {
+      if (button) button.disabled = false;
+      if (error.isAuth) openAuth({ hint: 'Сессия истекла — войдите заново.' });
+      else toast(error.message || 'Не удалось пропустить анкету', 'error');
+      return;
+    }
+    const wasActive = state.active === card;
+    const nextCard = card.nextElementSibling?.classList.contains('card')
+      ? card.nextElementSibling
+      : card.previousElementSibling?.classList.contains('card')
+        ? card.previousElementSibling
+        : null;
+    if (wasActive) state.active = null;
+    io.unobserve(card);
+    card.querySelectorAll('video').forEach((video) => {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    });
+    const index = store.feed.items.findIndex((entry) => entry.user.id === item.user.id);
+    if (index >= 0) store.feed.items.splice(index, 1);
+    card.remove();
+    if (wasActive) {
+      if (nextCard?.isConnected) activate(nextCard);
+      else await loadPage();
+      if (!state.active) {
+        const first = scroll.querySelector('.card');
+        if (first) activate(first);
+      }
+    }
+  }
+
   async function toggleLike(item, card, { silent = false } = {}) {
     if (item.isOwn) return;
     if (!store.me) {
@@ -367,7 +414,14 @@ export async function renderFeed(root) {
       item.user.likesCount = result.likesCount;
       item.user.likesYou = result.likesYou;
       paintLike(item, card);
-      if (result.liked && result.likesYou) toast('Взаимная симпатия — можно написать', 'ok');
+      if (result.liked) {
+        toast(result.likesYou ? 'Взаимная симпатия — можно написать' : 'Лайк поставлен', 'ok', 5000, {
+          label: 'Отменить',
+          onClick: () => {
+            if (item.liked) toggleLike(item, card);
+          },
+        });
+      }
     } catch (error) {
       item.liked = wasLiked;
       item.user.likesCount += wasLiked ? 1 : -1;

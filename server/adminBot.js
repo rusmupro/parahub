@@ -47,7 +47,14 @@ async function call(method, payload = {}, timeoutMs = 12_000) {
             'content-type': 'application/json',
             'content-length': Buffer.byteLength(body),
           },
-          lookup: (hostname, options, callback) => callback(null, pinnedIp, 4),
+          // Node 24 may ask the lookup for all addresses because happy-eyeballs
+          // is on by default. Return the shape dns.lookup would return in both
+          // modes, otherwise net.connect sees an undefined address.
+          lookup: (hostname, options, callback) => {
+            if (options?.all) callback(null, [{ address: pinnedIp, family: 4 }]);
+            else callback(null, pinnedIp, 4);
+          },
+          autoSelectFamily: false,
           timeout: timeoutMs,
         },
         (response) => {

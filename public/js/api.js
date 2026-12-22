@@ -51,28 +51,45 @@ export const api = {
   delete: (path) => request(path, { method: 'DELETE' }),
 };
 
-/** Streams a recorded/picked video file to the server as a raw body. */
 /** Sends a just-recorded camera clip. PARAHUB accepts only WebM from MediaRecorder. */
-export async function uploadVideo(file, { durationSec = 0, caption = '' } = {}) {
+export function uploadVideo(file, { durationSec = 0, caption = '', onProgress = null } = {}) {
   const params = new URLSearchParams({
     duration: String(Math.round(durationSec * 10) / 10),
     caption,
   });
-  const response = await fetch(`/api/me/video?${params}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'video/webm',
-      // soft attestation: the server rejects anything that is not a camera capture
-      'X-PARAHUB-Source': 'camera',
-    },
-    body: file,
-    credentials: 'same-origin',
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/me/video?${params}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('Content-Type', 'video/webm');
+    // soft attestation: the server rejects anything that is not a camera capture
+    xhr.setRequestHeader('X-PARAHUB-Source', 'camera');
+    const report = (percent) => {
+      if (typeof onProgress === 'function') onProgress(Math.max(0, Math.min(100, Math.round(percent))));
+    };
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total) report((event.loaded / event.total) * 100);
+    };
+    xhr.upload.onload = () => report(100);
+    xhr.onload = () => {
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText || '{}');
+      } catch {
+        data = { message: xhr.responseText };
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        report(100);
+        resolve(data);
+      } else {
+        reject(new ApiError(xhr.status, data.error, data.message, data));
+      }
+    };
+    xhr.onerror = () => reject(new ApiError(0, 'network', 'Нет связи с сервером'));
+    xhr.onabort = () => reject(new ApiError(0, 'upload_aborted', 'Загрузка отменена'));
+    report(0);
+    xhr.send(file);
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new ApiError(response.status, data.error, data.message, data);
-  }
-  return data;
 }
 
 /** Sends a voice note or video circle recorded in the chat with MediaRecorder. */

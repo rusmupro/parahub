@@ -4977,6 +4977,63 @@ html.is-telegram .tabbar {
   font-weight: 800;
 }
 
+.recorder__review-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+}
+
+.recorder__review-actions .btn {
+  min-height: 50px;
+  padding: 12px 10px;
+  font-size: 12.5px;
+}
+
+.recorder__publish {
+  box-shadow: 4px 4px 0 var(--accent);
+}
+
+.recorder__progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.recorder__progress-track {
+  flex: 1;
+  height: 12px;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+}
+
+.recorder__progress-track i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.15s ease-out;
+}
+
+.recorder__progress [data-role="progress-label"] {
+  flex: none;
+  min-width: 36px;
+  text-align: right;
+}
+
+.recorder__progress[hidden],
+.recorder__review-actions[hidden] {
+  display: none;
+}
+
 /* the viewer's own profile is a separate first slide */
 .card__own {
   position: absolute;

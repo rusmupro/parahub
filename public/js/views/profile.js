@@ -272,6 +272,14 @@ export async function renderMe(root) {
           </div>
           <div class="recorder__controls">
             <button class="rec-btn" type="button" data-action="toggle" aria-label="Начать запись"><i></i></button>
+            <div class="recorder__review-actions" hidden>
+              <button class="btn recorder__publish" type="button" data-action="publish-video">Опубликовать</button>
+              <button class="btn btn--ghost" type="button" data-action="retake-video">Перезаписать</button>
+            </div>
+          </div>
+          <div class="recorder__progress" hidden>
+            <div class="recorder__progress-track"><i data-role="progress-bar"></i></div>
+            <span data-role="progress-label">0%</span>
           </div>
           <p class="rec-hint" data-role="hint">Нажмите, чтобы начать. Камера и микрофон нужны только для записи.</p>
         </div>
@@ -284,6 +292,9 @@ export async function renderMe(root) {
     let startedAt = 0;
     let timer = 0;
     let elapsed = 0;
+    let pendingFile = null;
+    let previewUrl = '';
+    let uploading = false;
 
     const videoEl = sheet.querySelector('video');
     const timerHost = sheet.querySelector('.recorder__timer');
@@ -291,6 +302,12 @@ export async function renderMe(root) {
     const toggle = sheet.querySelector('[data-action="toggle"]');
     const switchBtn = sheet.querySelector('[data-action="switch-camera"]');
     const hint = sheet.querySelector('[data-role="hint"]');
+    const reviewActions = sheet.querySelector('.recorder__review-actions');
+    const publishBtn = sheet.querySelector('[data-action="publish-video"]');
+    const retakeBtn = sheet.querySelector('[data-action="retake-video"]');
+    const progressHost = sheet.querySelector('.recorder__progress');
+    const progressBar = sheet.querySelector('[data-role="progress-bar"]');
+    const progressLabel = sheet.querySelector('[data-role="progress-label"]');
 
     const stopStream = () => {
       clearInterval(timer);
@@ -298,6 +315,17 @@ export async function renderMe(root) {
       composition = null;
       stream?.getTracks().forEach((track) => track.stop());
       stream = null;
+    };
+
+    const discardPreview = () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = '';
+      pendingFile = null;
+    };
+
+    const closeRecorder = () => {
+      stopStream();
+      discardPreview();
     };
 
     let facing = 'user';
@@ -320,7 +348,13 @@ export async function renderMe(root) {
       const actual = nextStream.getVideoTracks()[0]?.getSettings?.().facingMode;
       facing = actual === 'environment' || actual === 'user' ? actual : mode;
       stream = nextStream;
+      videoEl.pause();
+      videoEl.removeAttribute('src');
+      videoEl.srcObject = null;
+      videoEl.load();
       videoEl.srcObject = stream;
+      videoEl.controls = false;
+      videoEl.muted = true;
       updateCameraSwitch();
       await videoEl.play().catch(() => {});
       if (videoEl.readyState < 2) {
@@ -367,7 +401,7 @@ export async function renderMe(root) {
 
     switchBtn.addEventListener('click', switchCamera);
 
-    openSheet(sheet, { onClose: stopStream });
+    openSheet(sheet, { onClose: closeRecorder });
 
     (async () => {
       try {
@@ -415,36 +449,37 @@ export async function renderMe(root) {
       recorder.onstop = async () => {
         composition?.stop();
         composition = null;
-        const blob = new Blob(chunks, { type: 'video/webm' });
+      const blob = new Blob(chunks, { type: 'video/webm' });
         if (!blob.size) {
           hint.textContent = 'Запись пустая — попробуйте снова';
           toggle.disabled = false;
           switchBtn.disabled = !stream;
           return;
         }
-        toggle.disabled = true;
-        try {
-          const uploaded = await uploadVideo(new File([blob], 'visit.webm', { type: 'video/webm' }), {
-            durationSec: Math.min(elapsed, 10),
-          });
-          closeSheet();
-          if (uploaded?.referralReward?.rewarded) {
-            toast(
-              `Профиль заполнен! ${uploaded.referralReward.referrer} получил(а) +${uploaded.referralReward.days} дней PARAHUB+`,
-              'ok',
-              4200,
-            );
-          } else if (uploaded?.profileCompleted) {
-            toast('Видео-визитка записана. Профиль заполнен!', 'ok');
-          } else {
-            toast('Видео-визитка записана', 'ok');
-          }
-          renderMe(root);
-        } catch (error) {
-          hint.textContent = error.message || 'Не удалось сохранить видео';
-          toggle.disabled = false;
-          switchBtn.disabled = !stream;
-        }
+        discardPreview();
+        pendingFile = new File([blob], 'visit.webm', { type: 'video/webm' });
+        previewUrl = URL.createObjectURL(blob);
+        stopStream();
+        videoEl.srcObject = null;
+        videoEl.removeAttribute('src');
+        videoEl.load();
+        videoEl.src = previewUrl;
+        videoEl.controls = true;
+        videoEl.muted = false;
+        videoEl.classList.remove('is-mirrored');
+        videoEl.load();
+        videoEl.play().catch(() => {
+          videoEl.muted = true;
+          videoEl.play().catch(() => {});
+        });
+        switchBtn.hidden = true;
+        toggle.hidden = true;
+        publishBtn.textContent = 'Опубликовать';
+        publishBtn.disabled = false;
+        retakeBtn.disabled = false;
+        reviewActions.hidden = false;
+        progressHost.hidden = true;
+        hint.textContent = 'Проверьте видео. Всё понравилось? Опубликуйте или перезапишите.';
       };
       recorder.start(200);
       startedAt = Date.now();
@@ -457,6 +492,78 @@ export async function renderMe(root) {
         timerLabel.textContent = `0:${String(seconds).padStart(2, '0')}`;
         if (seconds >= 10) stop();
       }, 250);
+    });
+
+    retakeBtn.addEventListener('click', async () => {
+      if (uploading) return;
+      discardPreview();
+      publishBtn.textContent = 'Опубликовать';
+      reviewActions.hidden = true;
+      progressHost.hidden = true;
+      toggle.hidden = false;
+      switchBtn.hidden = false;
+      toggle.disabled = true;
+      switchBtn.disabled = true;
+      videoEl.pause();
+      videoEl.controls = false;
+      videoEl.removeAttribute('src');
+      videoEl.load();
+      videoEl.muted = true;
+      hint.textContent = 'Включаем камеру…';
+      try {
+        await startPreview(facing);
+        toggle.disabled = false;
+        switchBtn.disabled = false;
+        hint.textContent = 'Нажмите, чтобы начать. Камера и микрофон нужны только для записи.';
+      } catch {
+        hint.textContent = 'Камера недоступна. Разрешите доступ в браузере.';
+      }
+    });
+
+    publishBtn.addEventListener('click', async () => {
+      if (!pendingFile || uploading) return;
+      uploading = true;
+      publishBtn.disabled = true;
+      retakeBtn.disabled = true;
+      reviewActions.hidden = true;
+      progressHost.hidden = false;
+      progressBar.style.width = '0%';
+      progressLabel.textContent = '0%';
+      hint.textContent = 'Загружаем видео… 0%';
+      videoEl.pause();
+      try {
+        const uploaded = await uploadVideo(pendingFile, {
+          durationSec: Math.min(elapsed, 10),
+          onProgress: (percent) => {
+            progressBar.style.width = `${percent}%`;
+            progressLabel.textContent = `${percent}%`;
+            hint.textContent = `Загружаем видео… ${percent}%`;
+          },
+        });
+        uploading = false;
+        discardPreview();
+        closeSheet();
+        if (uploaded?.referralReward?.rewarded) {
+          toast(
+            `Профиль заполнен! ${uploaded.referralReward.referrer} получил(а) +${uploaded.referralReward.days} дней PARAHUB+`,
+            'ok',
+            4200,
+          );
+        } else if (uploaded?.profileCompleted) {
+          toast('Видео-визитка записана. Профиль заполнен!', 'ok');
+        } else {
+          toast('Видео-визитка записана', 'ok');
+        }
+        renderMe(root);
+      } catch (error) {
+        uploading = false;
+        progressHost.hidden = true;
+        reviewActions.hidden = false;
+        publishBtn.disabled = false;
+        retakeBtn.disabled = false;
+        publishBtn.textContent = 'Повторить загрузку';
+        hint.textContent = error.message || 'Не удалось сохранить видео';
+      }
     });
   }
 }

@@ -3,7 +3,6 @@ import { isPremium, store } from '../store.js';
 import { navigate } from '../router.js';
 import {
   $$,
-  avatar,
   closeSheet,
   el,
   esc,
@@ -27,11 +26,6 @@ export async function renderFeed(root) {
         <div class="brand"><img class="brand__logo" src="/img/logo.svg" alt="PARAHUB" /></div>
         <div class="topbar__spacer"></div>
         <button class="icon-btn" data-action="filters" aria-label="Фильтры">${icon('sliders')}</button>
-        ${
-          store.me
-            ? `<button class="icon-btn" data-action="me" aria-label="Мой профиль" style="padding:0;border-radius:50%">${avatar(store.me, { size: 34 })}</button>`
-            : ''
-        }
       </header>
       <div class="scroll-hint" aria-hidden="true">
         <svg class="scroll-hint__arrow" viewBox="0 0 34 64" focusable="false">
@@ -71,7 +65,6 @@ export async function renderFeed(root) {
   store.feed.nextCursor = null;
 
   root.querySelector('[data-action="filters"]').addEventListener('click', () => openFilters(applyFilters));
-  root.querySelector('[data-action="me"]')?.addEventListener('click', () => navigate('/me'));
 
   function applyFilters(next) {
     store.feed.filters = next;

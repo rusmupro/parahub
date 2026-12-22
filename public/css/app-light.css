@@ -1796,14 +1796,18 @@ html.is-telegram .tabbar {
 }
 
 .card__fold {
+  position: relative;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex: none;
-  gap: 4px;
+  width: 38px;
+  height: 38px;
+  gap: 0;
   margin-top: 2px;
-  padding: 5px 9px 4px 10px;
-  border: 1.5px solid var(--ink);
-  border-radius: 999px;
+  padding: 0;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
   background: var(--paper-hi);
   color: var(--ink);
   box-shadow: 2px 2px 0 var(--ink);
@@ -1822,16 +1826,42 @@ html.is-telegram .tabbar {
 
 .card__fold-icon {
   display: inline-grid;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   place-items: center;
   transform: rotate(-90deg);
   transition: transform 0.18s ease;
 }
 
 .card__fold-icon svg {
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
+}
+
+.card__fold-word {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 9px);
+  padding: 5px 9px 4px;
+  border: 2px solid var(--ink);
+  border-radius: 9px 4px 4px 9px;
+  background: var(--paper-hi);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 750;
+  line-height: 1.05;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 0.16s ease, visibility 0.16s ease;
+}
+
+.card:not(.is-collapsed) .card__fold-word,
+.card.is-fold-hint-hidden .card__fold-word {
+  opacity: 0;
+  visibility: hidden;
 }
 
 .card.is-collapsed .card__fold-icon {
@@ -1856,19 +1886,43 @@ html.is-telegram .tabbar {
   display: none;
 }
 
-.rail-btn__label--hint {
-  white-space: nowrap;
+.rail-btn {
+  position: relative;
 }
 
-.card.is-hints-hidden .rail-btn__label--hint {
-  display: none;
+.rail-btn__hint {
+  position: absolute;
+  z-index: 6;
+  top: 22px;
+  right: calc(100% + 12px);
+  padding: 5px 9px 4px;
+  border: 2px solid var(--ink);
+  border-radius: 9px 4px 4px 9px;
+  background: var(--paper-hi);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 0.16s ease, visibility 0.16s ease;
+}
+
+.card.is-hints-hidden .rail-btn__hint {
+  opacity: 0;
+  visibility: hidden;
 }
 
 .scroll-hint {
   position: absolute;
   z-index: 18;
   left: 50%;
-  bottom: calc(var(--tabbar-h) + var(--info-h) + 106px);
+  top: calc(env(safe-area-inset-top, 0px) + 78px);
+  bottom: auto;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -1963,8 +2017,8 @@ html.is-telegram .tabbar {
 
 @media (max-width: 380px) {
   .scroll-hint {
-    left: 39%;
-    bottom: calc(var(--tabbar-h) + var(--info-h) + 80px);
+    top: calc(env(safe-area-inset-top, 0px) + 68px);
+    left: 50%;
     gap: 6px;
     padding: 7px 11px 8px 9px;
     font-size: 11px;
@@ -1976,8 +2030,9 @@ html.is-telegram .tabbar {
   }
 
   .card__fold {
-    padding: 4px 7px 3px 8px;
-    font-size: 9px;
+    width: 34px;
+    height: 34px;
+    padding: 0;
   }
 }
 

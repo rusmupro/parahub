@@ -49,6 +49,7 @@ export async function renderFeed(root) {
     hintWaitTimer: 0,
     hintLifeTimer: 0,
     autoCollapseTimer: 0,
+    foldHintTimer: 0,
   };
   const infoResize =
     'ResizeObserver' in window
@@ -72,13 +73,14 @@ export async function renderFeed(root) {
     state.active = null;
     clearTimeout(state.hintTimer);
     clearTimeout(state.autoCollapseTimer);
+    clearTimeout(state.foldHintTimer);
     store.feed.items = [];
     store.feed.nextCursor = null;
     scroll.innerHTML = '';
     loadPage();
   }
 
-  function showRailHints(card, ms = 2000) {
+  function showRailHints(card, ms = 3000) {
     if (!card) return;
     card.classList.remove('is-hints-hidden');
     clearTimeout(state.hintTimer);
@@ -101,6 +103,9 @@ export async function renderFeed(root) {
   function syncDock(card) {
     const info = card.querySelector('.card__info');
     if (!info) return;
+    // Keep the action rail anchored where it was when the card opened. Folding
+    // the description must free the video, not make the buttons jump around.
+    if (card.classList.contains('is-collapsed')) return;
     card.style.setProperty('--dock-h', `${info.offsetHeight}px`);
   }
 
@@ -111,6 +116,15 @@ export async function renderFeed(root) {
     fold?.setAttribute('aria-expanded', String(!collapsed));
     fold?.setAttribute('aria-label', collapsed ? 'Открыть описание' : 'Свернуть описание');
     if (word) word.textContent = collapsed ? 'Открыть' : 'Свернуть';
+    clearTimeout(state.foldHintTimer);
+    card.classList.remove('is-fold-hint-hidden');
+    if (collapsed) {
+      state.foldHintTimer = setTimeout(() => {
+        if (state.active === card && card.classList.contains('is-collapsed')) {
+          card.classList.add('is-fold-hint-hidden');
+        }
+      }, 3000);
+    }
     syncDock(card);
   }
 
@@ -161,7 +175,6 @@ export async function renderFeed(root) {
       }
     }
     paintSoundButtons();
-    if (state.active) showRailHints(state.active, 1800);
   }
 
   function cardFor(item) {
@@ -187,18 +200,19 @@ export async function renderFeed(root) {
           <div class="card__rail">
             <button class="rail-btn" type="button" data-action="sound" aria-label="${soundOn ? 'Выключить звук' : 'Включить звук'}" aria-pressed="${soundOn}">
               <span class="rail-btn__icon" data-role="sound-icon">${icon(soundOn ? 'volume' : 'mute')}</span>
-              <span class="rail-btn__label rail-btn__label--hint" data-role="sound-label">${soundOn ? 'Выключить звук' : 'Включить звук'}</span>
+              <span class="rail-btn__hint" data-role="sound-label">${soundOn ? 'Выключить звук' : 'Включить звук'}</span>
             </button>
-            <button class="rail-btn" type="button" data-action="share" aria-label="Ссылка">
+            <button class="rail-btn" type="button" data-action="share" aria-label="Поделиться">
               <span class="rail-btn__icon">${icon('share')}</span>
-              <span class="rail-btn__label rail-btn__label--hint">Ссылка</span>
+              <span class="rail-btn__hint">Поделиться</span>
             </button>
             <button class="rail-btn ${canMessage ? '' : 'rail-btn--locked'}" type="button" data-action="message" aria-label="Написать">
               <span class="rail-btn__icon">${icon('message')}${canMessage ? '' : `<i class="rail-btn__lock">${icon('lock')}</i>`}</span>
-              <span class="rail-btn__label rail-btn__label--hint">Написать</span>
+              <span class="rail-btn__hint">Написать</span>
             </button>
-            <button class="rail-btn ${item.liked ? 'is-liked' : ''}" type="button" data-action="like" aria-label="Нравится">
+            <button class="rail-btn ${item.liked ? 'is-liked' : ''}" type="button" data-action="like" aria-label="Лайкнуть">
               <span class="rail-btn__icon">${icon('heart')}</span>
+              <span class="rail-btn__hint">Лайкнуть</span>
               <span class="rail-btn__label" data-role="likes">${fmtCount(user.likesCount)}</span>
             </button>
           </div>
@@ -345,6 +359,7 @@ export async function renderFeed(root) {
   function activate(card) {
     if (state.active === card) return;
     clearTimeout(state.autoCollapseTimer);
+    clearTimeout(state.foldHintTimer);
     if (state.active) state.active.classList.add('is-hints-hidden');
     state.active = card;
     $$('.card', scroll).forEach((node) => node.classList.toggle('is-active', node === card));
@@ -499,6 +514,7 @@ export async function renderFeed(root) {
     clearTimeout(state.hintWaitTimer);
     clearTimeout(state.hintLifeTimer);
     clearTimeout(state.autoCollapseTimer);
+    clearTimeout(state.foldHintTimer);
     $$('video', scroll).forEach((video) => video.pause());
   };
 }

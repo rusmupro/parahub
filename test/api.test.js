@@ -482,6 +482,23 @@ async function main() {
       const bytes = Buffer.from(await range.arrayBuffer());
       check('Range отдаёт 1024 байта', bytes.length === 1024);
       check('Content-Type видео', range.headers.get('content-type') === 'video/mp4');
+
+      const ownFeed = await alice.get('/api/feed?limit=5');
+      const ownSlides = ownFeed.data.items?.filter((item) => item.isOwn) || [];
+      check(
+        'своя одобренная анкета показывается владельцу первым отдельным слайдом',
+        ownFeed.status === 200 &&
+          ownSlides.length === 1 &&
+          ownFeed.data.items[0].isOwn === true &&
+          ownSlides[0].user.id === aliceId &&
+          ownSlides[0].video.id === 'range-fixture',
+      );
+      const ownNext = ownFeed.data.nextCursor
+        ? await alice.get(`/api/feed?limit=5&cursor=${ownFeed.data.nextCursor}`)
+        : { data: { items: [] } };
+      check('своя анкета не повторяется на следующей странице ленты', !ownNext.data.items?.some((item) => item.isOwn));
+      const guestOwnFeed = await guest.get('/api/feed?limit=5');
+      check('у гостя нет служебного слайда «твоя анкета»', !guestOwnFeed.data.items?.some((item) => item.isOwn));
     } else {
       console.log('  ~  видео-фикстура отсутствует, тесты медиа пропущены');
     }

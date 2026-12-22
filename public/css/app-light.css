@@ -4514,3 +4514,41 @@ html.is-telegram .tabbar {
   margin-top: 4px;
   color: var(--muted);
 }
+
+/* the viewer's own profile is a separate first slide */
+.card__own {
+  position: absolute;
+  z-index: 3;
+  top: -19px;
+  left: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px 3px;
+  border: 2px solid var(--ink);
+  border-radius: 12px 12px 12px 3px;
+  background: var(--accent);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  pointer-events: none;
+  transform: rotate(-1.2deg);
+}
+
+.card__own svg {
+  width: 12px;
+  height: 12px;
+}
+
+.rail-btn--own:disabled {
+  cursor: default;
+}
+
+.rail-btn--own .rail-btn__icon,
+.rail-btn--own .rail-btn__label {
+  opacity: 0.38;
+}

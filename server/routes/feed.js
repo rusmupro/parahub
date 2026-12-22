@@ -98,6 +98,25 @@ export function registerFeedRoutes(router) {
       ),
     );
 
+    // The viewer's own published profile is a separate first slide, labelled
+    // «твоя анкета» in the interface. It is not part of the regular pagination
+    // and is never used to recommend the person to themselves.
+    if (offset === 0 && user) {
+      const ownUser = db
+        .prepare("SELECT * FROM users WHERE id = ? AND moderation_status = 'approved' AND discoverable = 1")
+        .get(user.id);
+      if (ownUser) {
+        const ownVideo = db
+          .prepare(
+            `SELECT * FROM videos
+              WHERE user_id = ? AND is_primary = 1 AND moderation_status = 'approved'
+              ORDER BY created_at DESC LIMIT 1`,
+          )
+          .get(user.id);
+        if (ownVideo) items.unshift({ ...feedItemView(ownUser, ownVideo, user.id), isOwn: true });
+      }
+    }
+
     sendJson(res, 200, {
       items,
       nextCursor: rows.length === limit ? String(offset + limit) : null,

@@ -181,10 +181,11 @@ export async function renderFeed(root) {
     const user = item.user;
     const video = item.video;
     const premium = isPremium();
-    const canMessage = premium && Boolean(store.me);
+    const own = Boolean(item.isOwn);
+    const canMessage = !own && premium && Boolean(store.me);
 
     const node = el(`
-      <article class="card is-hints-hidden" data-user="${esc(user.id)}">
+      <article class="card is-hints-hidden${own ? ' is-own' : ''}" data-user="${esc(user.id)}">
         <div class="card__stage">
           ${video?.poster ? `<img class="card__poster" src="${esc(video.poster)}" alt="" />` : ''}
           <video
@@ -206,18 +207,19 @@ export async function renderFeed(root) {
               <span class="rail-btn__icon">${icon('share')}</span>
               <span class="rail-btn__hint">Поделиться</span>
             </button>
-            <button class="rail-btn ${canMessage ? '' : 'rail-btn--locked'}" type="button" data-action="message" aria-label="Написать">
-              <span class="rail-btn__icon">${icon('message')}${canMessage ? '' : `<i class="rail-btn__lock">${icon('lock')}</i>`}</span>
-              <span class="rail-btn__hint">Написать</span>
+            <button class="rail-btn ${own ? 'rail-btn--own' : canMessage ? '' : 'rail-btn--locked'}" type="button" data-action="message" aria-label="${own ? 'Это твоя анкета' : 'Написать'}"${own ? ' disabled' : ''}>
+              <span class="rail-btn__icon">${icon('message')}${!own && !canMessage ? `<i class="rail-btn__lock">${icon('lock')}</i>` : ''}</span>
+              <span class="rail-btn__hint">${own ? 'Это твоя анкета' : 'Написать'}</span>
             </button>
-            <button class="rail-btn ${item.liked ? 'is-liked' : ''}" type="button" data-action="like" aria-label="Лайкнуть">
+            <button class="rail-btn ${own ? 'rail-btn--own' : item.liked ? 'is-liked' : ''}" type="button" data-action="like" aria-label="${own ? 'Себя лайкнуть нельзя' : 'Лайкнуть'}"${own ? ' disabled' : ''}>
               <span class="rail-btn__icon">${icon('heart')}</span>
-              <span class="rail-btn__hint">Лайкнуть</span>
+              <span class="rail-btn__hint">${own ? 'Себя лайкнуть нельзя' : 'Лайкнуть'}</span>
               <span class="rail-btn__label" data-role="likes">${fmtCount(user.likesCount)}</span>
             </button>
           </div>
         </div>
         <div class="card__info">
+          ${own ? `<span class="card__own">${icon('user')}твоя анкета</span>` : ''}
           <div class="card__head">
             <h2 class="card__name">${esc(user.name)}, ${esc(user.age)}</h2>
             <button class="card__fold" type="button" data-action="toggle-info" aria-expanded="true" aria-label="Свернуть описание">
@@ -268,6 +270,7 @@ export async function renderFeed(root) {
       if (now - lastTap < 320) {
         clearTimeout(tapTimer);
         lastTap = 0;
+        if (item.isOwn) return;
         burstHeart(node, event);
         toggleLike(item, node, { silent: true });
       } else {
@@ -298,6 +301,7 @@ export async function renderFeed(root) {
   }
 
   async function toggleLike(item, card, { silent = false } = {}) {
+    if (item.isOwn) return;
     if (!store.me) {
       // the card node dies on re-render, so the tap is just a signup entry point
       openAuth({
@@ -332,6 +336,7 @@ export async function renderFeed(root) {
   }
 
   async function startChat(item) {
+    if (item.isOwn) return;
     if (!store.me) {
       openAuth({
         hint: 'Чтобы написать, войдите. Отправка сообщений — по подписке PARAHUB+.',
@@ -384,10 +389,10 @@ export async function renderFeed(root) {
 
   function reportView(card) {
     const userId = card.dataset.user;
+    const item = store.feed.items.find((entry) => entry.user.id === userId);
+    if (!item || item.isOwn || !item.video) return;
     if (state.viewed.has(userId)) return;
     state.viewed.add(userId);
-    const item = store.feed.items.find((entry) => entry.user.id === userId);
-    if (!item?.video) return;
     setTimeout(() => {
       if (state.active !== card) return;
       api.post(`/api/videos/${item.video.id}/view`, { watchedMs: 2200 }).catch(() => {});

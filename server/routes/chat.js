@@ -43,8 +43,11 @@ export function registerChatRoutes(router) {
     const targetId = String(body.userId || '');
     if (!targetId) throw badRequest('Не указан пользователь');
     if (targetId === me.id) throw badRequest('Нельзя начать диалог с собой');
-    const target = db.prepare('SELECT id, name FROM users WHERE id = ?').get(targetId);
+    const target = db
+      .prepare('SELECT id, name, moderation_status FROM users WHERE id = ?')
+      .get(targetId);
     if (!target) throw notFound('Профиль не найден');
+    if (target.moderation_status !== 'approved') throw notFound('Профиль не найден');
 
     const [a, b] = [me.id, targetId].sort();
     const existing = db.prepare('SELECT * FROM conversations WHERE user_a = ? AND user_b = ?').get(a, b);

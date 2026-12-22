@@ -10,8 +10,10 @@ import { registerFeedRoutes } from './routes/feed.js';
 import { registerChatRoutes } from './routes/chat.js';
 import { registerBillingRoutes } from './routes/billing.js';
 import { registerProfileRoutes } from './routes/profile.js';
+import { registerAdminRoutes } from './routes/admin.js';
 import { db } from './db.js';
 import { videoView } from './serialize.js';
+import { startTelegramAdminBot } from './adminBot.js';
 
 const router = createRouter();
 registerAuthRoutes(router);
@@ -20,6 +22,7 @@ registerFeedRoutes(router);
 registerChatRoutes(router);
 registerBillingRoutes(router);
 registerProfileRoutes(router);
+registerAdminRoutes(router);
 
 const SAFE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -130,6 +133,12 @@ async function handle(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
   const ip = req.socket.remoteAddress || 'local';
+
+  if (pathname === '/admin' || pathname === '/admin/') {
+    res.writeHead(302, { Location: '/app#/admin' });
+    res.end();
+    return;
+  }
 
   if (pathname.startsWith('/api/')) {
     if (!['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'].includes(req.method)) {
@@ -242,6 +251,7 @@ server.listen(config.port, config.host, () => {
   const url = `http://${config.host}:${config.port}`;
   console.log(`\n  PARAHUB · лента бесплатно, сообщения по подписке`);
   console.log(`  → ${url}\n`);
+  startTelegramAdminBot();
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

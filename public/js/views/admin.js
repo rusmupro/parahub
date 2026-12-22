@@ -1,0 +1,315 @@
+import { api } from '../api.js';
+import { esc, icon, toast } from '../ui.js';
+import { store, refreshMe, resetStore } from '../store.js';
+import { navigate } from '../router.js';
+
+const STATUS_LABEL = { pending: 'На проверке', approved: 'Опубликована', rejected: 'Отклонена' };
+
+function when(ts) {
+  try {
+    return new Intl.DateTimeFormat('ru-RU', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Europe/Moscow',
+    }).format(new Date(ts));
+  } catch {
+    return '';
+  }
+}
+
+function statCard(label, value, note = '', accent = '') {
+  return `<div class="admin-stat ${accent}"><b>${esc(value)}</b><span>${esc(label)}</span>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+}
+
+function profileCard(profile) {
+  const photo = profile.video?.poster
+    ? `<img class="admin-profile__photo" src="${esc(profile.video.poster)}" alt="" loading="lazy" />`
+    : `<span class="admin-profile__photo admin-profile__photo--empty">${icon('user')}</span>`;
+  const pending = profile.moderationStatus === 'pending';
+  return `
+    <article class="admin-profile admin-profile--${esc(profile.moderationStatus)}">
+      ${photo}
+      <div class="admin-profile__body">
+        <div class="admin-profile__top">
+          <h3>${esc(profile.name)}${profile.age ? `, ${esc(profile.age)}` : ''}</h3>
+          <span class="admin-status admin-status--${esc(profile.moderationStatus)}">${esc(STATUS_LABEL[profile.moderationStatus] || profile.moderationStatus)}</span>
+        </div>
+        <p class="admin-profile__meta">${esc(profile.city || 'Город не указан')}${profile.job ? ` · ${esc(profile.job)}` : ''}</p>
+        ${profile.bio ? `<p class="admin-profile__bio">${esc(profile.bio)}</p>` : ''}
+        <p class="admin-profile__meta">${esc(profile.email)} · ${esc(when(profile.createdAt))}${profile.video ? ` · видео ${Math.round((profile.video.durationMs || 0) / 1000)} с` : ' · без видео'}</p>
+        <div class="admin-profile__actions">
+          ${pending ? `<button class="admin-btn admin-btn--ok" type="button" data-action="moderation" data-id="${esc(profile.id)}" data-status="approved">${icon('check')}Одобрить</button>` : ''}
+          ${pending ? `<button class="admin-btn admin-btn--bad" type="button" data-action="moderation" data-id="${esc(profile.id)}" data-status="rejected">${icon('close')}Отклонить</button>` : ''}
+          ${profile.moderationStatus === 'approved' ? `<button class="admin-btn admin-btn--bad" type="button" data-action="moderation" data-id="${esc(profile.id)}" data-status="rejected">${icon('close')}Снять с публикации</button>` : ''}
+          ${profile.moderationStatus === 'rejected' ? `<button class="admin-btn admin-btn--ok" type="button" data-action="moderation" data-id="${esc(profile.id)}" data-status="approved">${icon('check')}Одобрить</button>` : ''}
+        </div>
+      </div>
+    </article>`;
+}
+
+export async function renderAdmin(root) {
+  let alive = true;
+  let current = null;
+  let link = null;
+
+  root.innerHTML = `
+    <section class="screen screen--admin">
+      <header class="admin-hdr">
+        <img src="/img/logo-word-ink.svg" alt="PARAHUB" width="110" height="36" />
+        <div class="admin-hdr__spacer"></div>
+        <button class="icon-btn" type="button" data-action="admin-back" aria-label="Назад">${icon('back')}</button>
+      </header>
+      <div class="admin-scroll" data-role="admin-body"><div class="admin-loading">Загрузка…</div></div>
+    </section>`;
+  const body = root.querySelector('[data-role="admin-body"]');
+  root.querySelector('[data-action="admin-back"]').addEventListener('click', () => navigate('/feed'));
+
+  function inlineError(error) {
+    return error?.message || 'Не удалось выполнить действие';
+  }
+
+  function bindBack() {
+    body.querySelectorAll('[data-action="admin-back"]').forEach((button) => {
+      button.addEventListener('click', () => navigate('/feed'));
+    });
+  }
+
+  function renderLogin(notice = '') {
+    body.innerHTML = `
+      <div class="admin-login">
+        <img src="/img/logo.svg" alt="PARAHUB" width="86" height="86" />
+        <h1>Вход в админку</h1>
+        <p class="admin-lead">Только для владельца PARAHUB. Войдите своей почтой и паролем от анкеты.</p>
+        ${notice ? `<div class="admin-notice admin-notice--error">${esc(notice)}</div>` : ''}
+        <form class="admin-login__form" data-role="admin-login-form">
+          <label class="field"><span>E-mail</span><input class="input" type="email" name="email" autocomplete="username" required /></label>
+          <label class="field"><span>Пароль</span><input class="input" type="password" name="password" autocomplete="current-password" required /></label>
+          <div class="form-error" data-role="error" hidden></div>
+          <button class="btn" type="submit">Войти в админку</button>
+        </form>
+        <button class="link" type="button" data-action="admin-back">← Вернуться в приложение</button>
+        <p class="form-note">Адрес входа: parahub.ru/admin</p>
+      </div>`;
+    bindBack();
+    body.querySelector('form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const errorEl = form.querySelector('[data-role="error"]');
+      errorEl.hidden = true;
+      const button = form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      try {
+        const data = FormData ? new FormData(form) : null;
+        await api.post('/api/admin/login', {
+          email: String(data.get('email') || ''),
+          password: String(data.get('password') || ''),
+        });
+        await refreshMe();
+        if (alive) await load();
+      } catch (error) {
+        errorEl.textContent = inlineError(error);
+        errorEl.hidden = false;
+        button.disabled = false;
+      }
+    });
+  }
+
+  function renderError(error) {
+    body.innerHTML = `
+      <div class="admin-login">
+        <span class="empty__icon">${icon('alert')}</span>
+        <h1>Не удалось открыть админку</h1>
+        <p class="admin-lead">${esc(inlineError(error))}</p>
+        <button class="btn" type="button" data-action="admin-retry">Попробовать ещё раз</button>
+        <button class="link" type="button" data-action="admin-back">← Вернуться в приложение</button>
+      </div>`;
+    bindBack();
+    body.querySelector('[data-action="admin-retry"]').addEventListener('click', () => load(true));
+  }
+
+  function renderDashboard(data) {
+    const s = data.stats;
+    const telegram = data.telegram || {};
+    const linked = telegram.linked || [];
+    const pending = data.pending || [];
+    const recent = (data.recent || []).slice(0, 18);
+    const feedback = data.feedback || [];
+    body.innerHTML = `
+      <div class="admin-title">
+        <div>
+          <p class="admin-kicker">PARAHUB · панель владельца</p>
+          <h1>Админка</h1>
+          <p class="admin-lead">Здесь можно одобрять анкеты и смотреть, что происходит в приложении.</p>
+        </div>
+        <div class="admin-title__actions">
+          <button class="admin-btn" type="button" data-action="admin-refresh">${icon('refresh')}Обновить</button>
+          <button class="admin-btn" type="button" data-action="admin-logout">${icon('logout')}Выйти</button>
+        </div>
+      </div>
+
+      <div class="admin-stats">
+        ${statCard('пользователей', s.users.total, `+${s.users.new24h} за сутки`)}
+        ${statCard('на проверке', s.users.pending, 'ждут решения', s.users.pending ? 'admin-stat--pending' : '')}
+        ${statCard('опубликовано', s.users.approved, `${s.users.rejected} отклонено`)}
+        ${statCard('видео', s.videos, `${s.views} просмотров`)}
+        ${statCard('лайков', s.likes, '')}
+        ${statCard('PARAHUB+', s.subscriptions.active, 'активных подписок')}
+        ${statCard('сообщений', s.messages.total, `медиа: ${s.messages.media}`)}
+        ${statCard('обращений', s.feedback.total, `${s.feedback.unread} новых`, s.feedback.unread ? 'admin-stat--pending' : '')}
+      </div>
+
+      <section class="admin-section">
+        <div class="admin-section__head">
+          <h2>${icon('eye')}Анкеты на проверке</h2>
+          <span class="admin-count">${s.users.pending}</span>
+        </div>
+        ${pending.length ? pending.map(profileCard).join('') : `<p class="admin-empty">Новых анкет на проверке нет.</p>`}
+      </section>
+
+      <section class="admin-section">
+        <div class="admin-section__head"><h2>${icon('users')}Последние анкеты</h2></div>
+        <div class="admin-recent">${recent.map(profileCard).join('') || `<p class="admin-empty">Анкет пока нет.</p>`}</div>
+      </section>
+
+      <section class="admin-section">
+        <div class="admin-section__head"><h2>${icon('message')}Сообщения пользователей</h2><span class="admin-count">${s.feedback.unread}</span></div>
+        ${feedback.length ? feedback.map((item) => `
+          <article class="admin-feedback ${item.readAt ? '' : 'is-unread'}">
+            <div class="admin-feedback__top">
+              <b>${esc(item.firstName || 'Без имени')}${item.username ? ` · @${esc(item.username)}` : ''}</b>
+              <span>${esc(when(item.createdAt))}</span>
+            </div>
+            <p>${esc(item.text)}</p>
+            <div class="admin-feedback__foot">
+              <span>Telegram ID ${esc(item.telegramId)}</span>
+              ${item.readAt ? `<span>✓ прочитано</span>` : `<button class="admin-btn admin-btn--small" type="button" data-action="feedback-read" data-id="${esc(item.id)}">Отметить прочитанным</button>`}
+            </div>
+          </article>`).join('') : `<p class="admin-empty">Обращений пока нет. Когда пользователь напишет боту, сообщение появится здесь.</p>`}
+      </section>
+
+      <section class="admin-section admin-telegram">
+        <div class="admin-section__head"><h2>${icon('send')}Telegram-бот</h2></div>
+        <p class="admin-lead">Привяжите свой Telegram — через бота можно одобрять и снимать анкеты, смотреть статистику и читать обращения пользователей.</p>
+        <p><a class="admin-bot-link" href="https://t.me/${esc(telegram.botUsername || 'parahub_app')}" target="_blank" rel="noopener">@${esc(telegram.botUsername || 'parahub_app')}</a></p>
+        <div class="admin-linked">
+          ${linked.length
+            ? linked.map((item) => `
+              <div class="admin-linked__row">
+                <span><b>${esc(item.firstName || item.name || 'Telegram')}</b>${item.username ? ` · @${esc(item.username)}` : ''} · ID ${esc(item.telegramId)}</span>
+                <button class="admin-btn admin-btn--small admin-btn--bad" type="button" data-action="telegram-unlink" data-id="${esc(item.telegramId)}">Отвязать</button>
+              </div>`).join('')
+            : `<p class="admin-empty">Telegram пока не привязан.</p>`}
+        </div>
+        <button class="btn admin-link-button" type="button" data-action="telegram-link">Получить код для привязки</button>
+        <div data-role="telegram-link-result"></div>
+      </section>`;
+
+    if (link) showTelegramLink(link);
+
+    body.querySelector('[data-action="admin-refresh"]')?.addEventListener('click', () => load(true));
+    body.querySelector('[data-action="admin-logout"]')?.addEventListener('click', async () => {
+      await api.post('/api/auth/logout', {}).catch(() => {});
+      resetStore();
+      if (alive) navigate('/feed');
+    });
+    body.querySelectorAll('[data-action="moderation"]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const status = button.dataset.status;
+        const labels = { approved: 'одобрить', rejected: 'отклонить' }[status] || 'изменить';
+        if (!window.confirm(`Вы хотите ${labels} эту анкету?`)) return;
+        button.disabled = true;
+        try {
+          await api.post(`/api/admin/users/${encodeURIComponent(button.dataset.id)}/moderation`, { status });
+          toast(status === 'approved' ? 'Анкета одобрена' : 'Анкета снята с публикации');
+          await load();
+        } catch (error) {
+          button.disabled = false;
+          toast(inlineError(error), 'error');
+        }
+      });
+    });
+    body.querySelectorAll('[data-action="feedback-read"]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await api.post(`/api/admin/feedback/${encodeURIComponent(button.dataset.id)}/read`, {});
+          await load();
+        } catch (error) {
+          button.disabled = false;
+          toast(inlineError(error), 'error');
+        }
+      });
+    });
+    body.querySelector('[data-action="telegram-link"]')?.addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        link = await api.post('/api/admin/telegram/link-code', {});
+        showTelegramLink(link);
+      } catch (error) {
+        toast(inlineError(error), 'error');
+      } finally {
+        button.disabled = false;
+      }
+    });
+    body.querySelectorAll('[data-action="telegram-unlink"]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        if (!window.confirm('Отвязать этот Telegram от админки?')) return;
+        button.disabled = true;
+        try {
+          await api.post('/api/admin/telegram/unlink', { telegramId: button.dataset.id });
+          link = null;
+          await load();
+        } catch (error) {
+          button.disabled = false;
+          toast(inlineError(error), 'error');
+        }
+      });
+    });
+  }
+
+  function showTelegramLink(result) {
+    const host = body.querySelector('[data-role="telegram-link-result"]');
+    if (!host) return;
+    host.innerHTML = `
+      <div class="admin-link-box">
+        <p>Откройте бота и отправьте ему этот код. Ссылка действует 15 минут и одноразовая.</p>
+        <button class="admin-code" type="button" data-role="copy-code" title="Скопировать код">${esc(result.code)}</button>
+        <a class="btn admin-link-open" href="${esc(result.link)}" target="_blank" rel="noopener">Открыть бота и привязать</a>
+        <p class="form-note">Или отправьте боту: <code>/start admin_${esc(result.code)}</code></p>
+      </div>`;
+    const copy = host.querySelector('[data-role="copy-code"]');
+    copy?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(result.code);
+        toast('Код скопирован');
+      } catch {
+        toast('Не удалось скопировать — выделите код вручную', 'error');
+      }
+    });
+  }
+
+  async function load(showBusy = false) {
+    if (showBusy) body.innerHTML = `<div class="admin-loading">Загрузка…</div>`;
+    try {
+      const data = await api.get('/api/admin/overview');
+      if (!alive) return;
+      current = data;
+      renderDashboard(data);
+    } catch (error) {
+      if (!alive) return;
+      if (error.status === 401 || error.status === 403 || error.code === 'admin_only') {
+        renderLogin(error.status === 403 ? inlineError(error) : '');
+      } else {
+        renderError(error);
+      }
+    }
+  }
+
+  await load();
+  return () => {
+    alive = false;
+  };
+}

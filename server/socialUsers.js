@@ -86,8 +86,8 @@ export function findOrCreateExternalUser({
   const refCodeOwn = makeRefCode();
 
   db.prepare(
-    `INSERT INTO users (id, email, password_hash, name, age, city, gender, bio, job, interests, looking_for, ref_code, created_at, last_seen_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO users (id, email, password_hash, name, age, city, gender, bio, job, interests, looking_for, ref_code, moderation_status, created_at, last_seen_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
     id,
     accountEmail,
@@ -101,6 +101,7 @@ export function findOrCreateExternalUser({
     '[]',
     'Общение',
     refCodeOwn,
+    'pending',
     at,
     at,
   );

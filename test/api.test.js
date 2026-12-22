@@ -224,6 +224,18 @@ async function main() {
 
     const aliceId = regA.data.user.id;
     const bobId = regB.data.user.id;
+    check(
+      'новая анкета приходит на проверку (pending)',
+      regA.data.user?.moderationStatus === 'pending' && regB.data.user?.moderationStatus === 'pending',
+      `${regA.data.user?.moderationStatus}/${regB.data.user?.moderationStatus}`,
+    );
+    // Feed/chat fixtures need published profiles; moderation itself is covered
+    // separately below with a fresh pending account.
+    const fixtureDb = new DatabaseSync(path.join(dataDir, 'parahub.db'));
+    fixtureDb
+      .prepare("UPDATE users SET moderation_status = 'approved' WHERE id IN (?, ?)")
+      .run(aliceId, bobId);
+    fixtureDb.close();
     expireWelcome(aliceId, bobId);
 
     const duplicate = await new Client('dup').post('/api/auth/register', registration(1));
@@ -661,6 +673,105 @@ async function main() {
     );
     const afterLegal = await legalFresh.get('/api/auth/me');
     check('после согласия доступ отмечается подтверждённым', afterLegal.data.legal?.needsAcceptance === false);
+
+    // ---- owner admin: login, moderation, feedback and Telegram binding ----
+    const modCandidate = new Client('moderation-candidate');
+    const modReg = await modCandidate.post('/api/auth/register', registration(14));
+    const modId = modReg.data.user?.id || '';
+    check(
+      'новая анкета снова создаётся как pending',
+      modReg.status === 201 && modReg.data.user?.moderationStatus === 'pending' && Boolean(modId),
+      JSON.stringify(modReg.data.user || modReg.data).slice(0, 200),
+    );
+    check(
+      'pending-анкета скрыта от гостя (404)',
+      (await guest.get(`/api/profiles/${modId}`)).status === 404,
+    );
+    check(
+      'владелец pending-анкеты видит её в своём профиле',
+      (await modCandidate.get(`/api/profiles/${modId}`)).status === 200,
+    );
+
+    const adminDenied = await bob.get('/api/admin/overview');
+    check(
+      'обычный пользователь не получает доступ к админке (403)',
+      adminDenied.status === 403 && adminDenied.data.error === 'admin_only',
+    );
+
+    const adminDb = new DatabaseSync(path.join(dataDir, 'parahub.db'));
+    adminDb.prepare('UPDATE users SET is_admin = 1 WHERE id = ?').run(aliceId);
+    const supportInsert = adminDb
+      .prepare(
+        "INSERT INTO support_messages (telegram_id, username, first_name, text, created_at) VALUES ('12345','test_user','Тест','Не работает кнопка',?)",
+      )
+      .run(Date.now());
+    const supportId = Number(supportInsert.lastInsertRowid);
+    adminDb.close();
+
+    const adminOverview = await alice.get('/api/admin/overview');
+    check(
+      'владелец получает админскую сводку со статистикой',
+      adminOverview.status === 200 &&
+        adminOverview.data.stats?.users?.pending >= 1 &&
+        adminOverview.data.pending?.some((profile) => profile.id === modId),
+      JSON.stringify(adminOverview.data).slice(0, 220),
+    );
+    check(
+      'в админскую сводку попадают обращения пользователей и Telegram-блок',
+      adminOverview.data.feedback?.some((item) => item.id === supportId) &&
+        Boolean(adminOverview.data.telegram?.botUsername),
+    );
+
+    const adminBadLogin = await new Client('admin-bad').post('/api/admin/login', {
+      email: registration(1).email,
+      password: 'wrong-password',
+    });
+    const adminLogin = await new Client('admin-login').post('/api/admin/login', {
+      email: registration(1).email,
+      password: registration(1).password,
+    });
+    check(
+      'отдельный вход админа проверяет пароль и роль',
+      adminBadLogin.status === 401 && adminLogin.status === 200 && adminLogin.data.user?.isAdmin === true,
+      `${adminBadLogin.status}/${adminLogin.status}`,
+    );
+
+    const modForbidden = await bob.post(`/api/admin/users/${modId}/moderation`, { status: 'approved' });
+    check('обычная анкета не может одобрять профили (403)', modForbidden.status === 403);
+
+    const approveMod = await alice.post(`/api/admin/users/${modId}/moderation`, { status: 'approved' });
+    check(
+      'владелец одобряет анкету',
+      approveMod.status === 200 &&
+        approveMod.data.moderationStatus === 'approved' &&
+        (await guest.get(`/api/profiles/${modId}`)).status === 200,
+    );
+    const rejectMod = await alice.post(`/api/admin/users/${modId}/moderation`, { status: 'rejected' });
+    check(
+      'владелец снимает анкету с публикации',
+      rejectMod.status === 200 &&
+        rejectMod.data.moderationStatus === 'rejected' &&
+        (await guest.get(`/api/profiles/${modId}`)).status === 404,
+    );
+    const badStatus = await alice.post(`/api/admin/users/${modId}/moderation`, { status: 'wat' });
+    check('некорректный статус модерации отклоняется (400)', badStatus.status === 400);
+
+    const linkCode = await alice.post('/api/admin/telegram/link-code', {});
+    check(
+      'владелец получает одноразовый код и глубокую ссылку Telegram',
+      linkCode.status === 200 &&
+        /^[A-F0-9]{12}$/.test(linkCode.data.code || '') &&
+        String(linkCode.data.link || '').includes(`?start=admin_${linkCode.data.code}`),
+      JSON.stringify(linkCode.data).slice(0, 200),
+    );
+
+    const supportRead = await alice.post(`/api/admin/feedback/${supportId}/read`, {});
+    const overviewAfterRead = await alice.get('/api/admin/overview');
+    check(
+      'обращение отмечается прочитанным',
+      supportRead.status === 200 &&
+        overviewAfterRead.data.feedback?.find((item) => item.id === supportId)?.readAt,
+    );
   } finally {
     server.kill();
     await new Promise((resolve) => setTimeout(resolve, 300));

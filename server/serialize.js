@@ -71,6 +71,8 @@ export function meView(user) {
       lookingFor: user.looking_for,
       createdAt: user.created_at,
       profileCompleted: Boolean(user.profile_completed_at),
+      isAdmin: Boolean(user.is_admin),
+      moderationStatus: user.moderation_status || 'approved',
     },
     subscription: subscriptionView(sub),
     stats: {

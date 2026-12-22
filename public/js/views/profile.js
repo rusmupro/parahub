@@ -85,6 +85,15 @@ export async function renderMe(root) {
             ${interests.map((interest) => `<span class="chip">${esc(interest)}</span>`).join('')}
           </div>
         </div>
+        ${me.moderationStatus === 'pending'
+          ? `<div class="profile-moderation profile-moderation--pending"><b>Анкета на проверке.</b> Она появится в ленте после одобрения владельцем.</div>`
+          : ''}
+        ${me.moderationStatus === 'rejected'
+          ? `<div class="profile-moderation profile-moderation--rejected"><b>Анкета снята с публикации.</b> Если это ошибка — <a href="https://t.me/parahub_app?start=report" target="_blank" rel="noopener">напишите в поддержку</a>.</div>`
+          : ''}
+        ${me.isAdmin
+          ? `<a class="profile-admin-link" href="#/admin">${icon('sliders')} Открыть админку PARAHUB</a>`
+          : ''}
 
         <div class="stats">
           <div class="stat"><b>${fmtCount(stats.likesReceived)}</b><span>лайков вам</span></div>
@@ -126,6 +135,7 @@ export async function renderMe(root) {
             <div class="form-error" data-role="error" hidden></div>
             <button class="btn" type="submit">Сохранить</button>
             <button class="link" type="button" data-action="rules" style="display:block;margin:12px auto 0;font-size:12px">Тур по PARAHUB и тарифы</button>
+            <p class="form-note" style="margin-top:10px"><a href="https://t.me/parahub_app?start=report" target="_blank" rel="noopener">Что-то не работает? Написать в поддержку в Telegram</a></p>
             <p class="form-note legal-links">
               <a href="/legal/offer" target="_blank" rel="noopener">Публичная оферта</a>
               · <a href="/legal/privacy" target="_blank" rel="noopener">Политика ПД</a>

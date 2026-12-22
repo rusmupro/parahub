@@ -96,6 +96,12 @@ export function requireSubscription(user) {
   return subscription;
 }
 
+export function requireAdmin(user) {
+  const me = requireUser(user);
+  if (!me.is_admin) throw new HttpError(403, 'admin_only', 'Доступ только для администратора PARAHUB');
+  return me;
+}
+
 /** Rejects state-changing requests coming from another origin. */
 export function assertSameOrigin(req) {
   const origin = req.headers.origin;

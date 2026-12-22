@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS users (
   interests     TEXT DEFAULT '[]',
   looking_for   TEXT DEFAULT 'Общение',
   is_demo       INTEGER DEFAULT 0,
+  is_admin      INTEGER NOT NULL DEFAULT 0,
+  moderation_status TEXT NOT NULL DEFAULT 'approved',
+  moderated_at  INTEGER,
+  moderated_by  TEXT,
   created_at    INTEGER NOT NULL,
   last_seen_at  INTEGER NOT NULL
 );
@@ -128,6 +132,18 @@ if (!userColumns.includes('referred_by')) {
 if (!userColumns.includes('profile_completed_at')) {
   db.exec('ALTER TABLE users ADD COLUMN profile_completed_at INTEGER');
 }
+if (!userColumns.includes('is_admin')) {
+  db.exec('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0');
+}
+if (!userColumns.includes('moderation_status')) {
+  db.exec("ALTER TABLE users ADD COLUMN moderation_status TEXT NOT NULL DEFAULT 'approved'");
+}
+if (!userColumns.includes('moderated_at')) {
+  db.exec('ALTER TABLE users ADD COLUMN moderated_at INTEGER');
+}
+if (!userColumns.includes('moderated_by')) {
+  db.exec('ALTER TABLE users ADD COLUMN moderated_by TEXT');
+}
 
 const messageColumns = db.prepare('PRAGMA table_info(messages)').all().map((column) => column.name);
 if (!messageColumns.includes('kind')) {
@@ -188,7 +204,59 @@ CREATE TABLE IF NOT EXISTS legal_acceptances (
   UNIQUE(user_id, document, version)
 );
 CREATE INDEX IF NOT EXISTS idx_legal_user ON legal_acceptances(user_id);
+
+CREATE TABLE IF NOT EXISTS admin_telegram (
+  telegram_id TEXT NOT NULL,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  username    TEXT DEFAULT '',
+  first_name  TEXT DEFAULT '',
+  linked_at   INTEGER NOT NULL,
+  PRIMARY KEY (telegram_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_admin_tg_user ON admin_telegram(user_id);
+
+CREATE TABLE IF NOT EXISTS admin_link_codes (
+  code       TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at    INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS support_messages (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  telegram_id TEXT NOT NULL,
+  username    TEXT DEFAULT '',
+  first_name  TEXT DEFAULT '',
+  text        TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  read_at     INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS moderation_log (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  admin_id   TEXT,
+  action     TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_modlog_user ON moderation_log(user_id);
+
+CREATE TABLE IF NOT EXISTS admin_bot_state (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 `);
+
+// The owner account is provisioned through deployment environment, not a
+// demo login. The flag lives in the DB after the first boot.
+const ownerEmails = String(process.env.PARAHUB_OWNER_EMAILS || '')
+  .split(',')
+  .map((email) => email.trim().toLowerCase())
+  .filter(Boolean);
+for (const email of ownerEmails) {
+  db.prepare('UPDATE users SET is_admin = 1 WHERE lower(email) = ?').run(email);
+}
 
 /** Short, human-readable invite code, e.g. PH7K2M9Q. */
 export function makeRefCode() {

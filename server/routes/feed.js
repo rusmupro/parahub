@@ -10,7 +10,7 @@ export function registerFeedRoutes(router) {
     const cities = db
       .prepare(
         `SELECT city, COUNT(*) AS c FROM users
-          WHERE city IS NOT NULL AND city != ''
+          WHERE city IS NOT NULL AND city != '' AND moderation_status = 'approved'
           GROUP BY city ORDER BY c DESC, city`,
       )
       .all();
@@ -35,7 +35,7 @@ export function registerFeedRoutes(router) {
     const ageMax = Number(url.searchParams.get('ageMax')) || 99;
     const sort = url.searchParams.get('sort') || 'for-you';
 
-    const where = ['u.age >= ?', 'u.age <= ?', 'u.discoverable = 1'];
+    const where = ['u.age >= ?', 'u.age <= ?', 'u.discoverable = 1', "u.moderation_status = 'approved'"];
     const whereParams = [ageMin, ageMax];
     if (city) {
       where.push('u.city = ?');
@@ -103,6 +103,9 @@ export function registerFeedRoutes(router) {
   router.get('/api/profiles/:id', async ({ res, params, user }) => {
     const row = db.prepare('SELECT * FROM users WHERE id = ?').get(params.id);
     if (!row) throw notFound('Профиль не найден');
+    if (row.moderation_status !== 'approved' && user?.id !== row.id && !user?.is_admin) {
+      throw notFound('Профиль не найден');
+    }
     const video = db
       .prepare('SELECT * FROM videos WHERE user_id = ? ORDER BY is_primary DESC, created_at DESC LIMIT 1')
       .get(row.id);
@@ -128,8 +131,9 @@ export function registerFeedRoutes(router) {
   router.post('/api/likes/:id', async ({ res, params, user }) => {
     const me = requireUser(user);
     if (me.id === params.id) throw badRequest('Нельзя лайкнуть себя');
-    const target = db.prepare('SELECT id FROM users WHERE id = ?').get(params.id);
+    const target = db.prepare('SELECT id, moderation_status FROM users WHERE id = ?').get(params.id);
     if (!target) throw notFound('Профиль не найден');
+    if (target.moderation_status !== 'approved') throw notFound('Профиль не найден');
 
     const existing = db
       .prepare('SELECT 1 AS x FROM likes WHERE liker_id = ? AND target_id = ?')
@@ -167,7 +171,7 @@ export function registerFeedRoutes(router) {
       .prepare(
         `SELECT u.*, l.created_at AS liked_at
            FROM likes l JOIN users u ON u.id = l.liker_id
-          WHERE l.target_id = ? ORDER BY l.created_at DESC`,
+          WHERE l.target_id = ? AND u.moderation_status = 'approved' ORDER BY l.created_at DESC`,
       )
       .all(me.id);
     sendJson(res, 200, {

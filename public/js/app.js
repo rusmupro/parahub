@@ -6,6 +6,7 @@ import { renderFeed } from './views/feed.js';
 import { renderChats, renderChat } from './views/chats.js';
 import { renderMe, renderUser } from './views/profile.js';
 import { renderLikes } from './views/likes.js';
+import { renderAdmin } from './views/admin.js';
 import { introIsHidden, maybeShowIntro } from './views/intro.js';
 import { playSplash } from './views/splash.js';
 import { openAuth, openOAuthComplete } from './views/auth.js';
@@ -36,6 +37,7 @@ const ROUTES = [
     render: (root, id) => renderChat(root, id),
   },
   { pattern: /^\/me\/?$/, tab: 'me', title: 'Моя анкета', render: (root) => renderMe(root) },
+  { pattern: /^\/admin\/?$/, tab: 'me', title: 'Админка', fullscreen: true, render: (root) => renderAdmin(root) },
   { pattern: /^\/u\/([\w-]+)\/?$/, tab: 'feed', title: 'Анкета', render: (root, id) => renderUser(root, id) },
 ];
 

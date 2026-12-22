@@ -44,9 +44,25 @@ export function registerAuthRoutes(router) {
     const at = now();
     const refCode = makeRefCode();
     db.prepare(
-      `INSERT INTO users (id, email, password_hash, name, age, city, gender, bio, job, interests, looking_for, ref_code, created_at, last_seen_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).run(id, email, hashPassword(password), name, age, city, gender, bio, '', '[]', 'Общение', refCode, at, at);
+      `INSERT INTO users (id, email, password_hash, name, age, city, gender, bio, job, interests, looking_for, ref_code, moderation_status, created_at, last_seen_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).run(
+      id,
+      email,
+      hashPassword(password),
+      name,
+      age,
+      city,
+      gender,
+      bio,
+      '',
+      '[]',
+      'Общение',
+      refCode,
+      'pending',
+      at,
+      at,
+    );
 
     // signup gift: every new account starts with a free PARAHUB+ period
     welcomeGift(id);

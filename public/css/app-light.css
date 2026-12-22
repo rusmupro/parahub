@@ -4948,6 +4948,35 @@ html.is-telegram .tabbar {
   cursor: default;
 }
 
+.recorder__timer {
+  top: 10px;
+  left: 10px;
+  gap: 7px;
+  padding: 6px 10px 5px;
+  border: 2px solid var(--paper-hi);
+  border-radius: 999px;
+  background: rgba(17, 21, 19, 0.9);
+  box-shadow: 3px 3px 0 var(--accent);
+  color: var(--paper-hi);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.recorder__timer i {
+  width: 8px;
+  height: 8px;
+  background: var(--tomato);
+}
+
+.recorder__timer-total {
+  color: var(--teal-soft);
+  font-size: 11px;
+  font-weight: 800;
+}
+
 /* the viewer's own profile is a separate first slide */
 .card__own {
   position: absolute;

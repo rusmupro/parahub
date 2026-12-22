@@ -267,7 +267,7 @@ export async function renderMe(root) {
           <div class="recorder">
             <video autoplay muted playsinline></video>
             <button class="recorder__flip" type="button" data-action="switch-camera" aria-label="Переключить камеру" disabled>${icon('refresh')}<span>Сменить камеру</span></button>
-            <div class="recorder__timer" hidden><i></i><span data-role="timer">0:00</span></div>
+            <div class="recorder__timer" hidden><i></i><span data-role="timer">0:00</span><span class="recorder__timer-total">/ 0:10</span></div>
           </div>
           <div class="recorder__controls">
             <button class="rec-btn" type="button" data-action="toggle" aria-label="Начать запись"><i></i></button>
@@ -452,7 +452,7 @@ export async function renderMe(root) {
       timerHost.hidden = false;
       hint.textContent = 'Идёт запись. Нажмите ещё раз, чтобы остановить.';
       timer = setInterval(() => {
-        const seconds = Math.floor((Date.now() - startedAt) / 1000);
+        const seconds = Math.min(10, Math.floor((Date.now() - startedAt) / 1000));
         timerLabel.textContent = `0:${String(seconds).padStart(2, '0')}`;
         if (seconds >= 10) stop();
       }, 250);

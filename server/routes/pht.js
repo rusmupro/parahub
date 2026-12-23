@@ -20,11 +20,29 @@ import {
 import { requireAdminUnlocked } from '../adminAuth.js';
 import { telegramPulseSettings, setTelegramPulseSettings } from '../pulseTelegram.js';
 import { renderPhtShareCard } from '../pulseCard.js';
+import { getPhtMatchState, getMyPhtMatch, savePhtMatch, PHT_MATCH_QUESTIONS } from '../pulseMatch.js';
 
 export function registerPhtRoutes(router) {
   router.get('/api/pht/state', async ({ res, user }) => {
     const me = requireUser(user);
-    sendJson(res, 200, { ...getPhtState(me.id), telegram: telegramPulseSettings(me.id) });
+    sendJson(res, 200, { ...getPhtState(me.id), telegram: telegramPulseSettings(me.id), match: getMyPhtMatch(me.id) });
+  });
+
+  router.get('/api/pht/match/new', async ({ res, user }) => {
+    requireUser(user);
+    sendJson(res, 200, { code: null, isCreator: false, creator: null, questions: PHT_MATCH_QUESTIONS, myAnswers: null, result: null, responses: [] });
+  });
+
+  router.get('/api/pht/match/:code', async ({ res, params, user }) => {
+    const me = requireUser(user);
+    sendJson(res, 200, getPhtMatchState(me.id, params.code));
+  });
+
+  router.post('/api/pht/match/:code/answer', async ({ req, res, params, user }) => {
+    const me = requireUser(user);
+    rateLimit(`pht-match:${me.id}`, { limit: 30, windowMs: 60_000 });
+    const body = await readJson(req);
+    sendJson(res, 200, savePhtMatch(me.id, params.code === 'new' ? null : params.code, body.answers));
   });
 
   router.get('/api/pht/share-card.png', async ({ res, url }) => {
@@ -34,6 +52,14 @@ export function registerPhtRoutes(router) {
       total: url.searchParams.get('total'),
       reward: url.searchParams.get('reward'),
       streak: url.searchParams.get('streak'),
+      percent: url.searchParams.get('percent'),
+      matches: url.searchParams.get('matches'),
+      total: url.searchParams.get('total'),
+      days: url.searchParams.get('days'),
+      name: url.searchParams.get('name'),
+      issue: url.searchParams.get('issue'),
+      title: url.searchParams.get('title'),
+      description: url.searchParams.get('description'),
     });
     res.writeHead(200, {
       'Content-Type': 'image/png',

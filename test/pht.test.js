@@ -236,6 +236,23 @@ async function main() {
     const cardResponse = await fetch(`${BASE}/api/pht/share-card.png?type=rhythm&hits=8&total=8&reward=15`);
     const cardBytes = Buffer.from(await cardResponse.arrayBuffer());
     check('PHT: серверная карточка результата — настоящий PNG', cardResponse.status === 200 && cardResponse.headers.get('content-type') === 'image/png' && cardBytes.length > 10000 && cardBytes.subarray(1, 4).toString() === 'PNG');
+    for (const query of ['type=issue&streak=7&name=Alice', 'type=duo&days=4&name=Bob', 'type=trophy&issue=01&title=First&description=Cover', 'type=match&percent=80&matches=4&total=5&name=Alice']) {
+      const r = await fetch(`${BASE}/api/pht/share-card.png?${query}`);
+      check(`PHT: карточка делится — ${query.split('&')[0]}`, r.status === 200 && r.headers.get('content-type') === 'image/png');
+    }
+    const questions = await alice.get('/api/pht/match/new');
+    check('PHT: тест «Совпадём?» содержит пять вопросов', questions.status === 200 && questions.data.questions.length === 5);
+    const createdMatch = await alice.post('/api/pht/match/new/answer', { answers: [0, 1, 2, 3, 0] });
+    check('PHT: создатель получает ссылку на тест', createdMatch.status === 200 && createdMatch.data.code && createdMatch.data.isCreator && createdMatch.data.link.includes('/match/'), JSON.stringify(createdMatch.data).slice(0, 200));
+    const openedMatch = await bob.get(`/api/pht/match/${createdMatch.data.code}`);
+    check('PHT: друг открывает приглашение и видит имя создателя', openedMatch.status === 200 && openedMatch.data.creator.name === registration(1).name);
+    const answeredMatch = await bob.post(`/api/pht/match/${createdMatch.data.code}/answer`, { answers: [0, 1, 2, 3, 1] });
+    check('PHT: ответы друга дают процент совпадения', answeredMatch.status === 200 && answeredMatch.data.result.percent === 80 && answeredMatch.data.result.matches === 4, JSON.stringify(answeredMatch.data.result));
+    const creatorMatch = await alice.get('/api/pht/match/new').catch(() => null);
+    const afterMatch = await alice.get('/api/pht/state');
+    const room = await alice.get(`/api/pht/match/${createdMatch.data.code}`);
+    check('PHT: создатель видит результат друга и получает обложку «Совпадём»', room.status === 200 && room.data.responses.length === 1 && room.data.responses[0].percent === 80 && afterMatch.data.trophies.items.find((x) => x.id === 'match_spark')?.unlocked === true, JSON.stringify({ room: room.data.responses, match: creatorMatch?.status }));
+    check('PHT: недельный челлендж «10 секунд» отдаётся в состоянии', Boolean(afterMatch.data.challenge?.prompt) && typeof afterMatch.data.challenge.submitted === 'boolean', JSON.stringify(afterMatch.data.challenge));
     const tgDenied = await alice.post('/api/pht/telegram', { enabled: true, hour: 9 });
     check('PHT: напоминания нельзя включить без привязки Telegram', tgDenied.status === 400 && tgDenied.data.error === 'telegram_not_linked');
     {

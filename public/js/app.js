@@ -8,6 +8,7 @@ import { renderMe, renderUser } from './views/profile.js';
 import { renderLikes } from './views/likes.js';
 import { renderAdmin } from './views/admin.js';
 import { renderPulse } from './views/pulse.js';
+import { renderMatch } from './views/match.js';
 import { introIsHidden, maybeShowIntro } from './views/intro.js';
 import { playSplash } from './views/splash.js';
 import { openAuth, openOAuthComplete } from './views/auth.js';
@@ -81,6 +82,7 @@ const ROUTES = [
   { pattern: /^\/feed\/?$/, tab: 'feed', title: 'Лента', render: (root) => renderFeed(root) },
   { pattern: /^\/likes\/?$/, tab: 'likes', title: 'Симпатии', render: (root) => renderLikes(root) },
   { pattern: /^\/pulse\/?$/, tab: 'pulse', title: 'Пульс', render: (root) => renderPulse(root) },
+  { pattern: /^\/match\/([A-Za-z0-9]+)\/?$/, tab: 'pulse', title: 'Совпадём?', render: (root, code) => renderMatch(root, code) },
   { pattern: /^\/chats\/?$/, tab: 'chats', title: 'Сообщения', render: (root) => renderChats(root) },
   {
     pattern: /^\/chats\/([\w-]+)\/?$/,

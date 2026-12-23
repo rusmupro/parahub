@@ -8,6 +8,7 @@
 import { randomInt } from 'node:crypto';
 import { db, uid, now } from './db.js';
 import { badRequest, notFound } from './http.js';
+import { notifyUser } from './notifications.js';
 
 const MSK_OFFSET = 3 * 60 * 60 * 1000;
 const DAY_MS = 86_400_000;
@@ -218,14 +219,15 @@ export const PHT_TROPHIES = [
   { id: 'author_of_issue', issue: '05', title: 'Автор выпуска', description: 'Ответить на пять вопросов дня.' },
   { id: 'first_invite', issue: '06', title: 'Пригласил своего', description: 'Получить награду за друга, который записал видео.' },
   { id: 'duo_pulse', issue: '07', title: 'Двойной пульс', description: 'Закрыть семь дней в паре с другом.' },
+  { id: 'match_spark', issue: '08', title: 'Совпадём', description: 'Получить первый ответ на свой тест для двоих.' },
 ];
 
 export const PHT_SEASON_THEMES = [
-  { id: 'cinema', title: 'Кино и музыка', subtitle: 'Неделя, в которой у каждого кадра есть саундтрек.' },
-  { id: 'summer', title: 'Лето в городе', subtitle: 'Ищем тёплые кадры даже среди рабочих будней.' },
-  { id: 'night', title: 'Ночной дозор', subtitle: 'Выпуск для тех, кто просыпается после заката.' },
-  { id: 'roads', title: 'Дороги и новые места', subtitle: 'Неделя коротких поездок и больших планов.' },
-  { id: 'coffee', title: 'Кофе и разговоры', subtitle: 'Медленные утра, честные тексты и один лишний эспрессо.' },
+  { id: 'cinema', title: 'Кино и музыка', subtitle: 'Неделя, в которой у каждого кадра есть саундтрек.', prompt: 'Назови фильм или песню, которая описывает тебя за 10 секунд.' },
+  { id: 'summer', title: 'Лето в городе', subtitle: 'Ищем тёплые кадры даже среди рабочих будней.', prompt: 'Покажи любимое летнее место в городе за 10 секунд.' },
+  { id: 'night', title: 'Ночной дозор', subtitle: 'Выпуск для тех, кто просыпается после заката.', prompt: 'Что для тебя значит идеальная ночь? Ответь за 10 секунд.' },
+  { id: 'roads', title: 'Дороги и новые места', subtitle: 'Неделя коротких поездок и больших планов.', prompt: 'Куда бы ты отправился завтра, если бы мог? 10 секунд.' },
+  { id: 'coffee', title: 'Кофе и разговоры', subtitle: 'Медленные утра, честные тексты и один лишний эспрессо.', prompt: 'С кем и о чём ты готов говорить за чашкой кофе? 10 секунд.' },
 ];
 
 let savepointSeq = 0;
@@ -549,6 +551,22 @@ function seasonView(userId, at = now()) {
   };
 }
 
+function weeklyChallengeView(userId, at = now()) {
+  const weekKey = phtWeekKey(at);
+  const start = phtWeekStart(at);
+  const theme = themeForWeekKey(weekKey);
+  const submitted = Boolean(
+    db.prepare("SELECT 1 AS x FROM videos WHERE user_id = ? AND moderation_status = 'approved' AND created_at >= ? LIMIT 1").get(userId, start),
+  );
+  const entries = db.prepare(
+    `SELECT u.id, u.name, u.age FROM users u JOIN videos v ON v.user_id = u.id AND v.is_primary = 1
+      WHERE u.is_demo = 0 AND u.moderation_status = 'approved' AND v.moderation_status = 'approved'
+        AND v.created_at >= ? AND v.user_id != ?
+      ORDER BY v.created_at DESC LIMIT 3`,
+  ).all(start, userId);
+  return { weekKey, theme: theme.title, prompt: theme.prompt, submitted, entries, reward: 'бейдж автора выпуска', cta: submitted ? 'Ты уже в этом выпуске' : 'Записать ответ за 10 секунд' };
+}
+
 function duoEarningsByDay(userId, fromAt, toAt) {
   const rows = db.prepare(
     `SELECT amount, created_at FROM pht_ledger
@@ -713,6 +731,7 @@ export function getPhtState(userId) {
   const user = db.prepare('SELECT id, pht_frame, pht_badge, pht_highlight, pht_cover, ref_code FROM users WHERE id = ?').get(userId);
   const stats = dayStats(userId, at);
   const season = seasonView(userId, at);
+  const challenge = weeklyChallengeView(userId, at);
   const duo = getDuoState(userId, at);
   const trophies = trophiesView(userId, user.pht_cover, at);
   const account = phtBalance(userId);
@@ -759,6 +778,7 @@ export function getPhtState(userId) {
     },
     rhythm,
     season,
+    challenge,
     duo,
     trophies,
     board: weeklyBoard(at),
@@ -1026,6 +1046,7 @@ export function sendPhtGift(senderId, recipientId, giftId, at = now()) {
     .get(recipientId);
   if (!recipient || recipient.moderation_status !== 'approved') throw notFound('Анкета не найдена');
   if (recipient.is_demo) throw badRequest('Демо-анкеты не принимают подарки');
+  const senderName = db.prepare('SELECT name FROM users WHERE id = ?').get(senderId)?.name || 'Кто-то';
   return withPhtTx(() => {
     const result = spendPht(senderId, gift.price, 'gift', `gift:${uid()}`, `Подарок для ${recipient.name}: ${gift.title}`, () => {
       const inserted = db
@@ -1033,6 +1054,13 @@ export function sendPhtGift(senderId, recipientId, giftId, at = now()) {
         .run(senderId, recipientId, gift.id, gift.price, at);
       return { giftId: Number(inserted.lastInsertRowid) };
     }, at);
+    void notifyUser(recipientId, {
+      title: `Тебе подарили «${gift.title}»`,
+      body: `${senderName} отправил(а) подарок за PHT. Открой «Пульс», чтобы увидеть его.`,
+      url: '/app#/pulse',
+      tag: 'pht-gift',
+      dedupe: `pht-gift:${giftId}:${result.giftId}`,
+    }).catch(() => {});
     return { ...result, gift, recipient: { id: recipient.id, name: recipient.name } };
   });
 }

@@ -106,6 +106,8 @@ function routeFromStartParam(value) {
     return '/pulse';
   }
 
+  if (/^match_[A-Za-z0-9]+$/i.test(raw)) return `/match/${raw.slice(6).toUpperCase()}`;
+
   if (/^duo$/i.test(raw)) return '/pulse';
   if (/^(likes|chats|me|feed|pulse)$/i.test(raw)) return `/${raw.toLowerCase()}`;
 

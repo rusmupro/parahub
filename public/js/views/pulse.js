@@ -188,7 +188,7 @@ function duoBlock(data) {
       <div class="pht-duo__today"><span>Сегодня: ты <b>${duo.today?.mine || 0}/${duo.target}</b></span><span>${esc(duo.partner?.name || 'Партнёр')} <b>${duo.today?.partner || 0}/${duo.target}</b></span></div>
       <div class="pht-duo__dots">${Array.from({ length: duo.requiredDays }, (_, i) => `<span class="${i < duo.successfulDays ? 'is-done' : ''}">${i + 1}</span>`).join('')}</div>
       <p class="pht-duo__note">${completed ? 'Семь дней вместе — Pair-рамка твоя. Красивый финиш!' : active ? `До закрытия пары осталось ${Math.max(0, Math.ceil((duo.expiresAt - Date.now()) / 86400000))} дн. Успейте набрать по ${duo.target} PHT в один день.` : 'Окно из десяти дней закончилось. Можно начать новую пару.'}</p>
-      ${!active ? '<button class="pht-btn" type="button" data-duo-invite>Начать новую пару</button>' : ''}`;
+      <div class="pht-duo__actions">${!active ? '<button class="pht-btn" type="button" data-duo-invite>Начать новую пару</button>' : ''}${active || completed ? '<button class="pht-btn pht-btn--claim" type="button" data-share="duo">Поделиться парой ↗</button>' : ''}</div>`;
   }
   return `<section class="pht-duo${duo?.status === 'completed' ? ' is-complete' : ''}">
     ${sectionHead('СОВМЕСТНАЯ ПОЛОСА <span class="pht-slash">/</span> ПАРНЫЙ ПУЛЬС', 'Вдвоём <em>ритмичнее.</em>', '7 дней · 10 дней на попытку')}
@@ -208,6 +208,7 @@ function trophiesBlock(data) {
         ${item.unlocked && item.editable ? (item.featured
           ? `<button class="pht-text-btn" type="button" data-cover-feature="">Убрать с анкеты</button>`
           : `<button class="pht-btn" type="button" data-cover-feature="${esc(item.id)}">На анкету</button>`) : item.featured ? '<span class="pht-trophy__on">На твоей анкете</span>' : ''}
+        ${item.unlocked ? `<button class="pht-text-btn" type="button" data-share-trophy="${esc(item.id)}">Поделиться обложкой ↗</button>` : ''}
       </article>`).join('')}
     </div>
   </section>`;
@@ -236,19 +237,56 @@ function boardBlock(data) {
   </section>`;
 }
 
-async function sharePulseResult(type, data) {
+function challengeBlock(data) {
+  const c = data.challenge;
+  return `<section class="pht-challenge">
+    <span class="pht-label"><span>ЧЕЛЛЕНДЖ «10 СЕКУНД»</span></span>
+    <h3>${esc(c.prompt)}</h3>
+    <p>Тема недели «${esc(c.theme)}». Запиши короткий видео-ответ — лучшие попадут в редакционный выпуск.</p>
+    <button class="pht-btn ${c.submitted ? '' : 'pht-btn--claim'} pht-btn--wide" type="button" data-go="/me"><span>${esc(c.cta)}</span><b>→</b></button>
+    ${c.entries?.length ? `<div class="pht-challenge__entries"><span class="pht-kicker">УЖЕ ОТВЕТИЛИ НА ЭТОЙ НЕДЕЛЕ</span>${c.entries.map((entry) => `<button type="button" data-go="/u/${esc(entry.id)}"><b>${esc(entry.name)}, ${esc(entry.age)}</b><span>смотреть →</span></button>`).join('')}</div>` : ''}
+  </section>`;
+}
+
+function matchBlock(data) {
+  const m = data.match;
+  return `<section class="pht-match-teaser">
+    <span class="pht-label"><span>ИГРА ДЛЯ ДВОИХ</span></span>
+    <h3>Совпадём <em>на 100%?</em></h3>
+    <p>Пять лёгких вопросов. Отправь тест другу или человеку, который нравится, — и узнайте процент совпадения. Ответы видны только как результат.</p>
+    <button class="pht-btn pht-btn--claim pht-btn--wide" type="button" data-go="${m ? `/match/${esc(m.code)}` : '/match/new'}"><span>${m ? `Открыть тест · ответов ${m.responses?.length || 0}` : 'Придумать свои ответы'}</span><b>→</b></button>
+  </section>`;
+}
+
+async function sharePulseResult(type, data, extra = {}) {
   const params = new URLSearchParams({ type });
   if (type === 'rhythm') {
     params.set('hits', data.rhythm.hits);
     params.set('total', data.rhythm.total);
     params.set('reward', data.rhythm.reward);
-  } else {
+  } else if (type === 'streak') {
     params.set('streak', data.streak.current);
+  } else if (type === 'issue') {
+    params.set('streak', data.streak.current);
+    if (store.me?.name) params.set('name', store.me.name);
+  } else if (type === 'duo') {
+    params.set('days', data.duo?.successfulDays || 0);
+    if (data.duo?.partner?.name) params.set('name', data.duo.partner.name);
+  } else if (type === 'trophy') {
+    params.set('issue', extra.issue || '');
+    params.set('title', extra.title || '');
+    params.set('description', extra.description || '');
+    if (store.me?.name) params.set('name', store.me.name);
   }
   const refLink = `https://t.me/parahub_app?startapp=ref_${encodeURIComponent(data.shareCode || '')}`;
-  const text = type === 'rhythm'
-    ? `Поймал(а) ${data.rhythm.hits} из ${data.rhythm.total} ударов в «Ритме PHT» и заработал(а) +${data.rhythm.reward} PHT. Повторишь ритм?`
-    : `Моя серия в «Пульсе PARAHUB» — ${data.streak.current} дней подряд. Присоединяйся!`;
+  const texts = {
+    rhythm: `Поймал(а) ${data.rhythm.hits} из ${data.rhythm.total} ударов в «Ритме PHT» и заработал(а) +${data.rhythm.reward} PHT. Повторишь ритм?`,
+    streak: `Моя серия в «Пульсе PARAHUB» — ${data.streak.current} дней подряд. Присоединяйся!`,
+    issue: `Мой личный выпуск «Пульса PARAHUB»: ${data.streak.current} дней на пульсе, ${data.balance} PHT на балансе. Собери свой!`,
+    duo: `Мы с ${data.duo?.partner?.name || 'другом'} держим «Парный пульс»: ${data.duo?.successfulDays || 0} из 7 дней вместе. Присоединяйся!`,
+    trophy: `У меня новая коллекционная обложка «${extra.title || 'PARAHUB'}» в «Пульсе». Собирай свои!`,
+  };
+  const text = texts[type] || texts.streak;
   const mediaUrl = `${location.origin}/api/pht/share-card.png?${params}`;
   const telegram = window.Telegram?.WebApp;
   try {
@@ -348,7 +386,7 @@ export async function renderPulse(root) {
           ${data.daily.charged ? '<span>Пульс дня заряжен</span><b>✓</b>' : '<span>Зарядить пульс дня</span><b>+5 PHT <i>→</i></b>'}
         </button>
         ${activeBoost ? `<p class="pht-boost-active"><span>★</span> Анкета в топе ещё ${until(data.boostUntil)}</p>` : ''}
-        ${data.daily.charged && data.streak.current > 0 ? `<button class="pht-share-link" type="button" data-share="streak">Поделиться серией в Telegram <span>↗</span></button>` : ''}
+        ${data.daily.charged && data.streak.current > 0 ? `<div class="pht-share-row"><button class="pht-share-link" type="button" data-share="streak">Серия в Telegram <span>↗</span></button><button class="pht-share-link" type="button" data-share="issue">Мой выпуск <span>↗</span></button></div>` : ''}
       </section>
 
       ${sectionHead('ПОЛОСА 01 <span class="pht-slash">/</span> ЕЖЕДНЕВНО', 'Задания <em>дня</em>', 'сброс в 00:00 МСК')}
@@ -357,6 +395,8 @@ export async function renderPulse(root) {
       </div>
 
       ${seasonBlock(data)}
+
+      ${challengeBlock(data)}
 
       <section class="pht-game">
         <div class="pht-game__head">
@@ -376,6 +416,8 @@ export async function renderPulse(root) {
       </section>
 
       ${duoBlock(data)}
+
+      ${matchBlock(data)}
 
       <section class="pht-bonus">
         <span class="pht-bonus__stamp">+${data.bonus.referral.reward}<small>PHT</small></span>
@@ -562,6 +604,12 @@ export async function renderPulse(root) {
 
     body.querySelectorAll('[data-share]').forEach((button) =>
       button.addEventListener('click', () => void sharePulseResult(button.dataset.share, data)),
+    );
+    body.querySelectorAll('[data-share-trophy]').forEach((button) =>
+      button.addEventListener('click', () => {
+        const item = data.trophies.items.find((entry) => entry.id === button.dataset.shareTrophy);
+        if (item) void sharePulseResult('trophy', data, item);
+      }),
     );
 
     body.querySelector('[data-duo-invite]')?.addEventListener('click', (event) =>

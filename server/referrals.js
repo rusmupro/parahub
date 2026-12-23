@@ -97,6 +97,11 @@ export function completeProfileIfReady(userId) {
   } catch (error) {
     console.warn('[pht] referral reward:', error.message);
   }
+  try {
+    awardPht(userId, 15, 'referral_welcome', `referral_welcome:${userId}`, 'Стартовый бонус: друг пригласил', at);
+  } catch (error) {
+    console.warn('[pht] referral welcome reward:', error.message);
+  }
   return {
     completed: true,
     rewarded: true,

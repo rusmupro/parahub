@@ -25,6 +25,12 @@ export function renderPhtShareCard(params = {}) {
   const total = Math.max(1, Math.min(8, Number(params.total) || 8));
   const reward = Math.max(0, Math.min(15, Number(params.reward) || 0));
   const streak = Math.max(1, Math.min(999, Number(params.streak) || 1));
+  const percent = Math.max(0, Math.min(100, Number(params.percent) || 0));
+  const matches = Math.max(0, Math.min(5, Number(params.matches) || 0));
+  const answerTotal = Math.max(1, Math.min(5, Number(params.total) || 5));
+  const duoDays = Math.max(0, Math.min(7, Number(params.days) || 0));
+  const clean = (value, max = 48) => String(value || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
+  const person = clean(params.name, 28);
   const W = 1080;
   const H = 1350;
   const canvas = createCanvas(W, H);
@@ -51,27 +57,42 @@ export function renderPhtShareCard(params = {}) {
   ctx.fillText('выпуск № PHT–01', 402, 75);
 
   const isRhythm = type === 'rhythm';
-  const title = isRhythm ? (hits >= total ? 'ИДЕАЛЬНЫЙ РИТМ' : 'РИТМ ПОЙМАН') : streak >= 7 ? 'НЕДЕЛЯ НА ПУЛЬСЕ' : 'МОЙ ПУЛЬС';
+  let first = isRhythm ? (hits >= total ? 'ИДЕАЛЬНЫЙ' : 'РИТМ') : streak >= 7 ? 'НЕДЕЛЯ' : 'МОЙ';
+  let second = isRhythm ? (hits >= total ? 'РИТМ.' : 'ПОЙМАН.') : streak >= 7 ? 'НА ПУЛЬСЕ.' : 'ПУЛЬС.';
+  let bigValue = isRhythm ? `${hits}/${total}` : String(streak);
+  let unitText = isRhythm ? 'УДАРОВ ПОЙМАНО' : 'ДНЕЙ ПОДРЯД';
+  let noteText = isRhythm ? `+${reward} PHT за сегодняшний раунд` : 'Серия растёт. Присоединяйся.';
+  if (type === 'streak') {
+    first = 'МОЙ'; second = 'ПУЛЬС.'; bigValue = String(streak); unitText = streak >= 7 ? 'НЕДЕЛЯ НА ПУЛЬСЕ' : 'ДНЕЙ ПОДРЯД'; noteText = 'Серия растёт. Присоединяйся.';
+  } else if (type === 'match' || type === 'matchInvite') {
+    first = 'СОВПАДЁМ'; second = '?'; bigValue = type === 'match' ? `${percent}%` : '5'; unitText = type === 'match' ? `СОВПАЛО ${matches} ИЗ ${answerTotal}` : 'ВОПРОСОВ'; noteText = type === 'match' ? `Совпадение с ${person || 'создателем'}` : 'Проверь, совпадём ли мы!';
+  } else if (type === 'issue') {
+    first = 'МОЙ'; second = 'ВЫПУСК.'; bigValue = String(streak); unitText = 'ДНЕЙ НА ПУЛЬСЕ'; noteText = person ? `${person} · личный выпуск PARAHUB` : 'Твой личный выпуск PARAHUB';
+  } else if (type === 'duo') {
+    first = 'ДВОЙНОЙ'; second = 'ПУЛЬС.'; bigValue = `${duoDays}/7`; unitText = 'ДНЕЙ ВМЕСТЕ'; noteText = `Парный пульс с ${person || 'другом'}`;
+  } else if (type === 'trophy') {
+    first = 'МОЯ'; second = 'ОБЛОЖКА.'; bigValue = `№${clean(params.issue, 4) || '01'}`; unitText = clean(params.title, 24) || 'КОЛЛЕКЦИЯ PHT'; noteText = clean(params.description, 54) || 'Коллекционная обложка PARAHUB';
+  }
   ctx.fillStyle = '#111513';
-  ctx.font = '900 106px ParahubSans';
-  ctx.fillText(isRhythm ? 'РИТМ' : 'МОЙ', 58, 226);
-  ctx.font = 'italic 112px Georgia';
-  ctx.fillText(isRhythm && hits < total ? 'ПОЙМАН.' : isRhythm ? 'ПОЙМАН.' : 'ПУЛЬС.', 58, 346);
+  ctx.font = `900 ${first.length > 8 ? 89 : 106}px ParahubSans`;
+  ctx.fillText(first, 58, 226);
+  ctx.font = `italic ${second.length > 9 ? 86 : 112}px Georgia`;
+  ctx.fillText(second, 58, 346);
 
   ctx.fillStyle = '#111513';
   ctx.fillRect(62, 410, 956, 510);
   ctx.fillStyle = '#b9f2ed';
   for (let y = 428; y < 900; y += 26) for (let x = 82; x < 1000; x += 26) ctx.beginPath(), ctx.arc(x, y, 1.7, 0, 6.3), ctx.fill();
   ctx.fillStyle = '#ffd34d';
-  ctx.font = '900 270px ParahubSans';
+  ctx.font = `900 ${String(bigValue).length > 6 ? 210 : String(bigValue).length > 4 ? 238 : 270}px ParahubSans`;
   ctx.textAlign = 'center';
-  ctx.fillText(isRhythm ? `${hits}/${total}` : String(streak), W / 2, 737);
+  ctx.fillText(bigValue, W / 2, 737);
   ctx.fillStyle = '#f3eee3';
   ctx.font = '800 34px ParahubSans';
-  ctx.fillText(isRhythm ? 'УДАРОВ ПОЙМАНО' : 'ДНЕЙ ПОДРЯД', W / 2, 827);
+  ctx.fillText(unitText, W / 2, 827);
   ctx.fillStyle = '#0bbdb7';
-  ctx.font = 'italic 38px Georgia';
-  ctx.fillText(isRhythm ? `+${reward} PHT за сегодняшний раунд` : 'Серия растёт. Присоединяйся.', W / 2, 882);
+  ctx.font = `italic ${noteText.length > 44 ? 30 : 38}px Georgia`;
+  ctx.fillText(noteText, W / 2, 882);
   ctx.textAlign = 'left';
 
   // Echo-heart with pulse line: a simple canvas version of the bespoke PHT mark.

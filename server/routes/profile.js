@@ -8,6 +8,7 @@ import { requireUser, validators } from '../auth.js';
 import { meView, videoView } from '../serialize.js';
 import { completeProfileIfReady } from '../referrals.js';
 import { notifyTelegramVideoPending } from '../adminBot.js';
+import { SHOWCASE_PURPOSES, SHOWCASE_CATEGORY_IDS, validBusinessLink } from '../showcase.js';
 
 const VIDEO_TYPES = {
   // camera-only product: MediaRecorder produces WebM, files can't be uploaded from disk
@@ -40,6 +41,30 @@ export function registerProfileRoutes(router) {
     if (body.job !== undefined) {
       fields.push('job = ?');
       values.push(validators.text(body.job, { max: 80, field: 'Работа' }));
+    }
+    if (body.purpose !== undefined) {
+      const purpose = String(body.purpose || '').trim();
+      if (!SHOWCASE_PURPOSES.includes(purpose)) throw badRequest('Некорректная цель анкеты');
+      fields.push('purpose = ?');
+      values.push(purpose);
+    }
+    if (body.businessTitle !== undefined) {
+      fields.push('business_title = ?');
+      values.push(validators.text(body.businessTitle, { max: 80, field: 'Дело или навык' }));
+    }
+    if (body.businessAbout !== undefined) {
+      fields.push('business_about = ?');
+      values.push(validators.text(body.businessAbout, { max: 300, field: 'О деле' }));
+    }
+    if (body.businessCategory !== undefined) {
+      const category = String(body.businessCategory || '').trim();
+      if (category && !SHOWCASE_CATEGORY_IDS.includes(category)) throw badRequest('Некорректная категория витрины');
+      fields.push('business_category = ?');
+      values.push(category || null);
+    }
+    if (body.businessLink !== undefined) {
+      fields.push('business_link = ?');
+      values.push(validBusinessLink(body.businessLink));
     }
     if (body.gender !== undefined) {
       if (!['female', 'male', 'other'].includes(body.gender)) throw badRequest('Некорректный пол');

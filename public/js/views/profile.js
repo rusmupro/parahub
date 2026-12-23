@@ -23,6 +23,7 @@ import { presenceHtml } from '../presence.js';
 import { sharedInterests } from '../compatibility.js';
 import { mountPushSettings, pushSettingsMarkup } from '../push.js';
 import { mountOnboarding, onboardingCard } from '../onboarding.js';
+import { metrikaGoal } from '../metrika.js';
 
 const PHT_GIFTS = [
   { id: 'heart', title: 'Сердце', price: 30, mark: 'С' },
@@ -157,6 +158,26 @@ export async function renderMe(root) {
             </div>
             <label class="field"><span>Город</span><input class="input" name="city" value="${esc(me.city || '')}" required /></label>
             <label class="field"><span>Работа</span><input class="input" name="job" value="${esc(me.job || '')}" placeholder="Кем вы работаете" /></label>
+            <label class="field"><span>Зачем ты в PARAHUB?</span>
+              <select class="input" name="purpose">
+                <option value="dating"${(me.purpose || 'dating') === 'dating' ? ' selected' : ''}>Найти любовь и общение</option>
+                <option value="business"${me.purpose === 'business' ? ' selected' : ''}>Показать своё дело, навык или талант</option>
+                <option value="both"${me.purpose === 'both' ? ' selected' : ''}>И то и другое</option>
+              </select>
+            </label>
+            <details class="showcase-fields"${me.purpose && me.purpose !== 'dating' ? ' open' : ''}>
+              <summary>Витрина: рассказать о деле</summary>
+              <p class="form-note" style="text-align:left;margin:0 0 10px">Эти поля появятся в режиме «Витрина». Не обещайте результатов и не делитесь личными данными — только о деле, навыке или творчестве.</p>
+              <label class="field"><span>Коротко: твоё дело или навык</span><input class="input" name="businessTitle" maxlength="80" value="${esc(me.businessTitle || '')}" placeholder="Например: дизайн интерьеров, репетитор по физике" /></label>
+              <label class="field"><span>О деле, услуге или таланте</span><textarea class="textarea" name="businessAbout" maxlength="300" placeholder="Что ты умеешь, для кого и как с тобой связаться">${esc(me.businessAbout || '')}</textarea></label>
+              <label class="field"><span>Категория витрины</span>
+                <select class="input" name="businessCategory">
+                  <option value="">Без категории</option>
+                  ${(store.showcaseCategories || []).map((cat) => `<option value="${esc(cat.id)}"${me.businessCategory === cat.id ? ' selected' : ''}>${esc(cat.label)}</option>`).join('')}
+                </select>
+              </label>
+              <label class="field"><span>Ссылка на дело или портфолио (https://)</span><input class="input" name="businessLink" maxlength="250" value="${esc(me.businessLink || '')}" placeholder="https://…" /></label>
+            </details>
             <label class="field"><span>О себе</span><textarea class="textarea" name="bio" maxlength="300">${esc(me.bio || '')}</textarea></label>
             <label class="field"><span>Интересы (через запятую)</span><input class="input" name="interests" value="${esc(interests.join(', '))}" placeholder="горы, музыка, кофе" /></label>
             <div class="form-error" data-role="error" hidden></div>
@@ -255,6 +276,11 @@ export async function renderMe(root) {
         age: Number(data.age),
         city: data.city,
         job: data.job,
+        purpose: data.purpose || 'dating',
+        businessTitle: data.businessTitle || '',
+        businessAbout: data.businessAbout || '',
+        businessCategory: data.businessCategory || '',
+        businessLink: data.businessLink || '',
         bio: data.bio,
         interests: String(data.interests || '')
           .split(',')
@@ -565,6 +591,7 @@ export async function renderMe(root) {
             hint.textContent = `Загружаем видео… ${percent}%`;
           },
         });
+        metrikaGoal('video_uploaded');
         uploading = false;
         discardPreview();
         closeSheet();
@@ -780,6 +807,8 @@ export async function renderUser(root, id) {
         : '';
   const boostBadge = user.boostActive ? ` <span class="pht-boost-badge" title="Анкета поднята за PHT">${icon('sparkles')} В топе</span>` : '';
   const coverBadge = pht.cover ? ` <span class="pht-cover-badge" title="Коллекционная обложка PHT">${esc(PHT_COVERS[pht.cover] || 'Сезонный выпуск')}</span>` : '';
+  const isShowcaseUser = ['business', 'both'].includes(user.purpose);
+  const showcaseCategory = isShowcaseUser ? (store.showcaseCategories || []).find((cat) => cat.id === user.businessCategory)?.label || '' : '';
   let liked = data.liked;
   let likesCount = user.likesCount;
 
@@ -812,6 +841,12 @@ export async function renderUser(root, id) {
         </div>
         <p class="form-note" style="text-align:left;margin:-4px 0 14px">Лайк — бесплатно и без подписки. Сообщение — с PARAHUB+.</p>
         ${user.bio ? `<div class="block"><p class="bio-text">${esc(user.bio)}</p></div>` : ''}
+        ${isShowcaseUser && (user.businessTitle || user.businessAbout) ? `<div class="block profile-business">
+          <span class="pht-kicker">Витрина · ${esc(showcaseCategory || 'дело и таланты')}</span>
+          <h3>${esc(user.businessTitle || user.job || 'О деле')}</h3>
+          ${user.businessAbout ? `<p>${esc(user.businessAbout)}</p>` : ''}
+          ${user.businessLink ? `<a href="${esc(user.businessLink)}" target="_blank" rel="noopener nofollow">Открыть дело или портфолио ↗</a>` : ''}
+        </div>` : ''}
         ${!user.isDemo && store.me
           ? `<div class="pht-gift-card">
               <span class="pht-kicker">ПОЛОСА ПОДАРКОВ</span>
@@ -834,6 +869,10 @@ export async function renderUser(root, id) {
             <div class="kv__row">${icon('star')} <b>${esc(user.lookingFor || 'Общение')}</b></div>
             ${data.likesYou ? `<div class="kv__row kv__row--mutual">${icon('sparkles')} <b>Вы понравились этому человеку</b></div>` : ''}
           </div>
+        </div>
+        <div class="profile-safety">
+          <button class="link" type="button" data-action="report">Пожаловаться</button>
+          <button class="link" type="button" data-action="block">${data.blocked ? 'Разблокировать' : 'Заблокировать'}</button>
         </div>
       </div>
     </section>
@@ -918,4 +957,48 @@ export async function renderUser(root, id) {
       }
     }),
   );
+
+  root.querySelector('[data-action="block"]')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const result = await api.post(`/api/users/${user.id}/block`, {});
+      toast(result.blocked ? 'Пользователь заблокирован. Анкета скрыта из ленты и чатов' : 'Пользователь разблокирован', 'ok', 3600);
+      if (result.blocked) navigate('/feed');
+    } catch (error) {
+      toast(error.message || 'Не получилось', 'error');
+      button.disabled = false;
+    }
+  });
+
+  root.querySelector('[data-action="report"]')?.addEventListener('click', () => {
+    const reasons = [
+      ['spam', 'Спам или навязчивая реклама'], ['scam', 'Мошенничество или обман'],
+      ['insult', 'Оскорбления или агрессия'], ['adult', 'Неприемлемый контент 18+'],
+      ['fake', 'Фейковая анкета или чужое дело'], ['other', 'Другое'],
+    ];
+    const node = el(`<section class="sheet report-sheet"><div class="sheet__handle"></div>
+      <header class="sheet__head"><h2 class="sheet__title">Пожаловаться на анкету</h2><p class="sheet__sub">Жалобу увидит модератор. Расскажите, что не так — это помогает сохранить PARAHUB безопасным.</p></header>
+      <div class="sheet__body">
+        <label class="field"><span>Причина</span><select class="input" data-role="report-reason">${reasons.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>
+        <label class="field"><span>Комментарий для модератора (необязательно)</span><textarea class="textarea" data-role="report-comment" maxlength="500" placeholder="Что именно нарушает правила?"></textarea></label>
+        <button class="btn" type="button" data-role="report-send">Отправить жалобу</button>
+      </div></section>`);
+    openSheet(node);
+    node.querySelector('[data-role="report-send"]').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        await api.post(`/api/users/${user.id}/report`, {
+          reason: node.querySelector('[data-role="report-reason"]').value,
+          comment: node.querySelector('[data-role="report-comment"]').value,
+        });
+        closeSheet();
+        toast('Жалоба отправлена. Спасибо, что помогаете', 'ok');
+      } catch (error) {
+        toast(error.message || 'Не удалось отправить жалобу', 'error');
+        button.disabled = false;
+      }
+    });
+  });
 }

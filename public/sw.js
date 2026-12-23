@@ -1,5 +1,5 @@
 /* PARAHUB service worker: makes the app installable and lets the shell open offline. */
-const VERSION = 'parahub-shell-v76';
+const VERSION = 'parahub-shell-v77';
 const CACHE = `parahub-${VERSION}`;
 
 const APP_SHELL = [
@@ -8,6 +8,7 @@ const APP_SHELL = [
   '/css/styles.css',
   '/css/app-light.css',
   '/css/pulse.css',
+  '/css/showcase-app.css',
   '/css/showcase.css',
   '/css/pwa-install.css',
   '/fonts/montserrat-ph.ttf',

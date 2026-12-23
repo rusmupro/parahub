@@ -436,7 +436,7 @@ export async function renderAdmin(root) {
     bindPasskeyLogin(body.querySelector('[data-action="passkey-login"]'));
   }
 
-  function renderDashboard(data, pht = null) {
+  function renderDashboard(data, pht = null, reports = null) {
     const s = data.stats;
     const telegram = data.telegram || {};
     const linked = telegram.linked || [];
@@ -501,6 +501,16 @@ export async function renderAdmin(root) {
         <div class="admin-pht__ledger">
           ${pht.recent.slice(0, 16).map((row) => `<p><span>${esc(row.user_name)}</span><b class="${row.amount > 0 ? 'is-plus' : 'is-minus'}">${row.amount > 0 ? '+' : ''}${row.amount} PHT</b><span>${esc(row.note)}</span><time>${new Date(row.created_at).toLocaleString('ru-RU')}</time></p>`).join('') || '<p class="admin-empty">Пока нет операций.</p>'}
         </div>
+      </section>` : ''}
+
+      ${reports ? `<section class="admin-section admin-reports">
+        <div class="admin-section__head"><h2>${icon('alert')}Жалобы на анкеты</h2><span class="admin-count">${reports.counts.open || 0}</span></div>
+        ${reports.items.length ? reports.items.map((report) => `<article class="admin-report">
+          <div><b>${esc(report.target.name)}</b><span>${esc(report.target.id)} · ${report.target.isDemo ? 'демо' : 'реальный'} · статус: ${esc(report.target.moderationStatus)}</span></div>
+          <p><b>${esc(report.reason)}</b>${report.comment ? ` — ${esc(report.comment)}` : ''}</p>
+          <small>от ${esc(report.reporter.name)} · ${new Date(report.createdAt).toLocaleString('ru-RU')}</small>
+          <div class="admin-report__actions"><button class="admin-btn admin-btn--small" type="button" data-report-id="${esc(report.id)}" data-report-action="dismiss">Отклонить</button><button class="admin-btn admin-btn--small" type="button" data-report-id="${esc(report.id)}" data-report-action="resolve">Закрыть</button><button class="admin-btn admin-btn--small" type="button" data-report-id="${esc(report.id)}" data-report-action="hide">Скрыть анкету</button></div>
+        </article>`).join('') : '<p class="admin-empty">Открытых жалоб нет.</p>'}
       </section>` : ''}
 
       <section class="admin-section">
@@ -720,6 +730,23 @@ export async function renderAdmin(root) {
         }
       });
     });
+    body.querySelectorAll('[data-report-id]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const mode = button.dataset.reportAction;
+        if (mode === 'hide' && !window.confirm('Скрыть анкету пользователя после жалобы?')) return;
+        button.disabled = true;
+        try {
+          await api.post(`/api/admin/reports/${encodeURIComponent(button.dataset.reportId)}/resolve`, {
+            action: mode === 'dismiss' ? 'dismiss' : 'resolve',
+            hideUser: mode === 'hide',
+          });
+          toast(mode === 'hide' ? 'Анкета скрыта, жалоба закрыта' : 'Жалоба обработана', 'ok');
+          await load();
+        } catch (error) {
+          handleActionError(error, button);
+        }
+      });
+    });
     body.querySelector('[data-action="telegram-link"]')?.addEventListener('click', async (event) => {
       const button = event.currentTarget;
       button.disabled = true;
@@ -772,13 +799,14 @@ export async function renderAdmin(root) {
   async function load(showBusy = false) {
     if (showBusy) body.innerHTML = `<div class="admin-loading">Загрузка…</div>`;
     try {
-      const [data, pht] = await Promise.all([
+      const [data, pht, reports] = await Promise.all([
         api.get('/api/admin/overview'),
         api.get('/api/admin/pht').catch(() => null),
+        api.get('/api/admin/reports').catch(() => null),
       ]);
       if (!alive) return;
       current = data;
-      renderDashboard(data, pht);
+      renderDashboard(data, pht, reports);
     } catch (error) {
       if (!alive) return;
       if (error.code === 'admin_locked') {

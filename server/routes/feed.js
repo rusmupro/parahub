@@ -1,12 +1,14 @@
 import { db, uid, now, publicUser, hasActiveSubscription } from '../db.js';
 import { config } from '../../config.js';
-import { sendJson, readJson, notFound, badRequest, HttpError } from '../http.js';
+import { sendJson, readJson, notFound, badRequest, forbidden, HttpError } from '../http.js';
 import { requireUser } from '../auth.js';
 import { feedItemView, videoView, subscriptionView, publicRules } from '../serialize.js';
 import { legalMeta } from '../legal.js';
 import { globalAppUrl } from '../globalEntry.js';
 import { notifyLikeReceived } from '../notifications.js';
 import { citySlug } from '../cityPages.js';
+import { SHOWCASE_CATEGORIES, SHOWCASE_CATEGORY_IDS } from '../showcase.js';
+import { isBlockedBetween, hasBlocked } from '../safety.js';
 
 export function registerFeedRoutes(router) {
   router.get('/api/meta', async ({ res, user }) => {
@@ -20,6 +22,7 @@ export function registerFeedRoutes(router) {
     sendJson(res, 200, {
       cities: cities.map((row) => ({ city: row.city, count: row.c, slug: citySlug(row.city) })),
       plans: config.monetization.plans,
+      showcaseCategories: SHOWCASE_CATEGORIES,
       rules: publicRules(),
       legal: legalMeta(),
       fallbackUrl: globalAppUrl(),
@@ -39,6 +42,8 @@ export function registerFeedRoutes(router) {
     const ageMax = Number(url.searchParams.get('ageMax')) || 99;
     const sort = url.searchParams.get('sort') || 'for-you';
     const activeToday = url.searchParams.get('activeToday') === '1';
+    const mode = ['all', 'dating', 'business'].includes(url.searchParams.get('mode')) ? url.searchParams.get('mode') : 'all';
+    const category = url.searchParams.get('category') || '';
 
     const where = [
       'u.age >= ?',
@@ -60,9 +65,19 @@ export function registerFeedRoutes(router) {
       where.push('u.last_seen_at >= ?');
       whereParams.push(Date.now() - 24 * 60 * 60 * 1000);
     }
+    if (mode === 'dating') where.push("u.purpose IN ('dating','both')");
+    if (mode === 'business') where.push("u.purpose IN ('business','both')");
+    if (category && SHOWCASE_CATEGORY_IDS.includes(category)) {
+      where.push('u.business_category = ?');
+      whereParams.push(category);
+    }
     if (user) {
       where.push('u.id != ?');
       whereParams.push(user.id);
+      where.push(
+        'NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ? AND ub.blocked_id = u.id) OR (ub.blocker_id = u.id AND ub.blocked_id = ?))',
+      );
+      whereParams.push(user.id, user.id);
       where.push(
         'NOT EXISTS (SELECT 1 FROM profile_skips ps WHERE ps.user_id = ? AND ps.target_id = u.id)',
       );
@@ -140,6 +155,8 @@ export function registerFeedRoutes(router) {
       items,
       nextCursor: rows.length === limit ? String(offset + limit) : null,
       sort,
+      mode,
+      category,
       activeToday,
       total: countFeed(where, whereParams),
     });
@@ -148,6 +165,9 @@ export function registerFeedRoutes(router) {
   router.get('/api/profiles/:id', async ({ res, params, user }) => {
     const row = db.prepare('SELECT * FROM users WHERE id = ?').get(params.id);
     if (!row) throw notFound('Профиль не найден');
+    if (user && user.id !== row.id && !user.is_admin && isBlockedBetween(user.id, row.id)) {
+      throw notFound('Профиль не найден');
+    }
     if (row.moderation_status !== 'approved' && user?.id !== row.id && !user?.is_admin) {
       throw notFound('Профиль не найден');
     }
@@ -169,6 +189,7 @@ export function registerFeedRoutes(router) {
       isSelf: user?.id === row.id,
       liked,
       likesYou,
+      blocked: user ? hasBlocked(user.id, row.id) : false,
       capabilities: {
         canLike: Boolean(user),
         canMessage: Boolean(user) && Boolean(hasActiveSubscription(user.id)),
@@ -182,6 +203,7 @@ export function registerFeedRoutes(router) {
     const target = db.prepare('SELECT id, moderation_status FROM users WHERE id = ?').get(params.id);
     if (!target) throw notFound('Профиль не найден');
     if (target.moderation_status !== 'approved') throw notFound('Профиль не найден');
+    if (isBlockedBetween(me.id, params.id)) throw forbidden('Пользователь недоступен');
 
     const existing = db
       .prepare('SELECT 1 AS x FROM likes WHERE liker_id = ? AND target_id = ?')
@@ -218,6 +240,7 @@ export function registerFeedRoutes(router) {
     if (me.id === params.id) throw badRequest('Нельзя пропустить себя');
     const target = db.prepare('SELECT id, moderation_status FROM users WHERE id = ?').get(params.id);
     if (!target || target.moderation_status !== 'approved') throw notFound('Профиль не найден');
+    if (isBlockedBetween(me.id, params.id)) throw forbidden('Пользователь недоступен');
     db.prepare('INSERT OR IGNORE INTO profile_skips (user_id, target_id, created_at) VALUES (?,?,?)').run(
       me.id,
       params.id,

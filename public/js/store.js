@@ -22,7 +22,7 @@ export const store = {
     items: [],
     nextCursor: null,
     total: 0,
-    filters: { city: '', gender: '', ageMin: 18, ageMax: 99, sort: 'for-you', activeToday: false },
+    filters: { city: '', gender: '', ageMin: 18, ageMax: 99, sort: 'for-you', activeToday: false, mode: 'all', category: '' },
   },
 };
 
@@ -73,6 +73,7 @@ export async function bootstrap() {
   store.rules = me.rules || meta.rules || {};
   store.legal = me.legal || meta.legal || store.legal;
   store.cities = meta.cities || [];
+  store.showcaseCategories = meta.showcaseCategories || [];
   store.fallbackUrl = typeof meta.fallbackUrl === 'string' ? meta.fallbackUrl : '';
   try {
     if (store.fallbackUrl) localStorage.setItem('parahub.fallbackUrl', store.fallbackUrl);

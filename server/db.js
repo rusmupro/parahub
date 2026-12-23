@@ -158,6 +158,21 @@ if (!userColumns.includes('moderated_at')) {
 if (!userColumns.includes('moderated_by')) {
   db.exec('ALTER TABLE users ADD COLUMN moderated_by TEXT');
 }
+if (!userColumns.includes('purpose')) {
+  db.exec("ALTER TABLE users ADD COLUMN purpose TEXT NOT NULL DEFAULT 'dating'");
+}
+if (!userColumns.includes('business_title')) {
+  db.exec('ALTER TABLE users ADD COLUMN business_title TEXT');
+}
+if (!userColumns.includes('business_about')) {
+  db.exec('ALTER TABLE users ADD COLUMN business_about TEXT');
+}
+if (!userColumns.includes('business_category')) {
+  db.exec('ALTER TABLE users ADD COLUMN business_category TEXT');
+}
+if (!userColumns.includes('business_link')) {
+  db.exec('ALTER TABLE users ADD COLUMN business_link TEXT');
+}
 
 const messageColumns = db.prepare('PRAGMA table_info(messages)').all().map((column) => column.name);
 if (!messageColumns.includes('kind')) {
@@ -471,6 +486,11 @@ export function publicUser(row, viewerId) {
     gender: row.gender,
     bio: row.bio,
     job: row.job,
+    purpose: row.purpose || 'dating',
+    businessTitle: row.business_title || '',
+    businessAbout: row.business_about || '',
+    businessCategory: row.business_category || '',
+    businessLink: row.business_link || '',
     interests: safeJson(row.interests, []),
     lookingFor: row.looking_for,
     isDemo: Boolean(row.is_demo),

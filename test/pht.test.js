@@ -58,6 +58,9 @@ class Client {
   post(url, body = {}) {
     return this.request('POST', url, body);
   }
+  patch(url, body = {}) {
+    return this.request('PATCH', url, body);
+  }
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -300,6 +303,30 @@ async function main() {
     const afterDuoWeek = await alice.get('/api/pht/state');
     check('PHT: семь совместных дней завершают «Парный пульс»', afterDuoWeek.data.duo.status === 'completed' && afterDuoWeek.data.duo.successfulDays >= 7, JSON.stringify({ status: afterDuoWeek.data.duo.status, days: afterDuoWeek.data.duo.successfulDays }));
     check('PHT: за пару выданы рамка и обложка', afterDuoWeek.data.shop.cosmetics.find((x) => x.id === 'frame_duo').owned === true && afterDuoWeek.data.trophies.items.find((x) => x.id === 'duo_pulse')?.unlocked === true);
+
+    // ---- vitrine fields, feed mode and trust & safety ----
+    const businessPatch = await alice.patch('/api/me', {
+      purpose: 'business', businessTitle: 'Дизайн интерьеров', businessCategory: 'design',
+      businessAbout: 'Создаю уютные пространства под задачу и настроение.', businessLink: 'https://example.com/studio',
+    });
+    check('Витрина: цель анкеты и блок о деле сохраняются', businessPatch.status === 200 && businessPatch.data.user.purpose === 'business' && businessPatch.data.user.businessTitle === 'Дизайн интерьеров' && businessPatch.data.user.businessCategory === 'design', JSON.stringify(businessPatch.data.user).slice(0, 220));
+    const badLink = await alice.patch('/api/me', { businessLink: 'javascript:alert(1)' });
+    check('Витрина: опасная ссылка отклоняется', badLink.status === 400);
+    const businessFeed = await bob.get('/api/feed?mode=business&category=design');
+    const datingFeed = await bob.get('/api/feed?mode=dating');
+    check('Витрина: режим business показывает дело, режим dating — нет', businessFeed.status === 200 && businessFeed.data.items.some((x) => x.user.id === aliceId) && !datingFeed.data.items.some((x) => x.user.id === aliceId), JSON.stringify({ business: businessFeed.data.items.map(x=>x.user.id), dating: datingFeed.data.items.map(x=>x.user.id) }));
+
+    const report = await bob.post(`/api/users/${aliceId}/report`, { reason: 'spam', comment: 'Тестовая жалоба' });
+    check('Безопасность: жалоба на анкету принимается', report.status === 200 && report.data.reported === true);
+    const adminDeniedReport = await bob.get('/api/admin/reports');
+    check('Безопасность: очередь жалоб закрыта от обычных пользователей', adminDeniedReport.status === 403 || adminDeniedReport.status === 401);
+    const block = await bob.post(`/api/users/${aliceId}/block`, {});
+    check('Безопасность: пользователь блокируется', block.status === 200 && block.data.blocked === true);
+    const blockedFeed = await bob.get('/api/feed?mode=business&category=design');
+    const blockedProfile = await bob.get(`/api/profiles/${aliceId}`);
+    check('Безопасность: заблокированная анкета исчезает из ленты и закрывается', !blockedFeed.data.items.some((x) => x.user.id === aliceId) && blockedProfile.status === 404);
+    const unblock = await bob.post(`/api/users/${aliceId}/block`, {});
+    check('Безопасность: блокировку можно снять', unblock.status === 200 && unblock.data.blocked === false);
 
     const adminDenied = await alice.get('/api/admin/pht');
     check('PHT: обычный пользователь не видит админскую экономику', adminDenied.status === 403 || adminDenied.status === 401);

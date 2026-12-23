@@ -36,6 +36,7 @@ export async function renderFeed(root) {
       <header class="topbar">
         <div class="brand"><img class="brand__logo" src="/img/logo.svg" alt="PARAHUB" /></div>
         <div class="topbar__spacer"></div>
+        <button class="showcase-toggle" type="button" data-action="showcase" aria-pressed="false">Витрина</button>
         <button class="icon-btn" data-action="filters" aria-label="Фильтры">${icon('sliders')}</button>
       </header>
       <div class="scroll-hint" aria-hidden="true">
@@ -81,9 +82,18 @@ export async function renderFeed(root) {
   store.feed.nextCursor = null;
 
   root.querySelector('[data-action="filters"]').addEventListener('click', () => openFilters(applyFilters));
+  root.querySelector('[data-action="showcase"]').addEventListener('click', () => {
+    const current = store.feed.filters;
+    applyFilters({ ...current, mode: current.mode === 'business' ? 'all' : 'business', category: '' });
+  });
 
   function applyFilters(next) {
     store.feed.filters = next;
+    const showcaseToggle = root.querySelector('[data-action="showcase"]');
+    if (showcaseToggle) {
+      showcaseToggle.classList.toggle('is-active', next.mode === 'business');
+      showcaseToggle.setAttribute('aria-pressed', String(next.mode === 'business'));
+    }
     state.done = false;
     state.failed = false;
     state.active = null;
@@ -262,6 +272,10 @@ export async function renderFeed(root) {
           : '';
     const boostBadge = user.boostActive ? ` <span class="pht-boost-badge" title="Анкета поднята за PHT">${icon('sparkles')} В топе</span>` : '';
     const coverBadge = pht.cover ? ` <span class="pht-cover-badge" title="Коллекционная обложка PHT">${esc(PHT_COVERS[pht.cover] || 'Сезонный выпуск')}</span>` : '';
+    const isShowcase = ['business', 'both'].includes(user.purpose);
+    const showcaseCategory = isShowcase ? (store.showcaseCategories || []).find((cat) => cat.id === user.businessCategory)?.label || '' : '';
+    const showcaseBadge = isShowcase ? ` <span class="card__business-chip">Витрина${showcaseCategory ? ` · ${esc(showcaseCategory)}` : ''}</span>` : '';
+    const offerTitle = isShowcase && user.businessTitle ? user.businessTitle : user.job;
 
     const node = el(`
       <article class="card is-hints-hidden${own ? ' is-own' : ''}${frame}${highlight}" data-user="${esc(user.id)}">
@@ -303,13 +317,13 @@ export async function renderFeed(root) {
         <div class="card__info">
           ${own ? `<span class="card__own">${icon('user')}твоя анкета</span>` : ''}
           <div class="card__head">
-            <h2 class="card__name">${esc(user.name)}, ${esc(user.age)}${demo ? ` <span class="demo-badge" title="Демонстрационная анкета: лицензированное стоковое видео, не реальный пользователь">Демо-анкета</span>` : videoVerified ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}${boostBadge}${phtBadge}${coverBadge}</h2>
+            <h2 class="card__name">${esc(user.name)}, ${esc(user.age)}${demo ? ` <span class="demo-badge" title="Демонстрационная анкета: лицензированное стоковое видео, не реальный пользователь">Демо-анкета</span>` : videoVerified ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}${boostBadge}${phtBadge}${coverBadge}${showcaseBadge}</h2>
             <button class="card__fold" type="button" data-action="toggle-info" aria-expanded="true" aria-label="Свернуть описание">
               <span class="card__fold-word">Свернуть</span>
               <span class="card__fold-icon" aria-hidden="true">${icon('back')}</span>
             </button>
           </div>
-          <p class="card__sub">${icon('pin')}${esc(user.city || 'Город не указан')}${user.job ? ` · ${esc(user.job)}` : ''}${presenceHtml(user, 'card__presence') ? ` · ${presenceHtml(user, 'card__presence')}` : ''}</p>
+          <p class="card__sub">${icon('pin')}${esc(user.city || 'Город не указан')}${offerTitle ? ` · ${esc(offerTitle)}` : ''}${presenceHtml(user, 'card__presence') ? ` · ${presenceHtml(user, 'card__presence')}` : ''}</p>
           ${user.bio ? `<p class="card__bio">${esc(user.bio)}</p>` : ''}
           <div class="card__chips">
             ${shared.length ? `<span class="shared-chip" title="Общие интересы">${icon('sparkles')} Общие интересы: ${esc(shared.slice(0, 3).join(', '))}</span>` : ''}
@@ -571,6 +585,8 @@ export async function renderFeed(root) {
     if (f.city) params.set('city', f.city);
     if (f.gender) params.set('gender', f.gender);
     if (f.activeToday) params.set('activeToday', '1');
+    if (f.mode && f.mode !== 'all') params.set('mode', f.mode);
+    if (f.category) params.set('category', f.category);
     if (store.feed.nextCursor) params.set('cursor', store.feed.nextCursor);
 
     try {
@@ -729,6 +745,19 @@ function openFilters(onApply) {
             <button type="button" data-value="male" class="${current.gender === 'male' ? 'is-active' : ''}">Парни</button>
           </div>
         </div>
+        <div class="field"><span>Режим ленты</span>
+          <div class="segmented" data-role="mode">
+            <button type="button" data-value="all" class="${(current.mode || 'all') === 'all' ? 'is-active' : ''}">Все</button>
+            <button type="button" data-value="dating" class="${current.mode === 'dating' ? 'is-active' : ''}">Знакомства</button>
+            <button type="button" data-value="business" class="${current.mode === 'business' ? 'is-active' : ''}">Витрина</button>
+          </div>
+        </div>
+        <label class="field" data-role="category-field"><span>Категория витрины</span>
+          <select class="select" data-role="category">
+            <option value="">Все категории</option>
+            ${(store.showcaseCategories || []).map((cat) => `<option value="${esc(cat.id)}"${current.category === cat.id ? ' selected' : ''}>${esc(cat.label)}</option>`).join('')}
+          </select>
+        </label>
         <div class="field"><span>Возраст</span>
           <div class="form-row">
             <select class="select" data-role="ageMin">
@@ -782,6 +811,14 @@ function openFilters(onApply) {
   };
   bindSegmented('gender', 'gender');
   bindSegmented('sort', 'sort');
+  bindSegmented('mode', 'mode');
+  node.querySelector('[data-role="category"]').addEventListener('change', (event) => {
+    draft.category = event.currentTarget.value;
+    if (draft.category && draft.mode !== 'business') {
+      draft.mode = 'business';
+      [...node.querySelectorAll('[data-role="mode"] [data-value]')].forEach((b) => b.classList.toggle('is-active', b.dataset.value === 'business'));
+    }
+  });
 
   const activeTodayBtn = node.querySelector('[data-action="active-today"]');
   activeTodayBtn.addEventListener('click', () => {
@@ -813,6 +850,6 @@ function openFilters(onApply) {
   });
   node.querySelector('[data-action="reset"]').addEventListener('click', () => {
     closeSheet();
-    onApply({ city: '', gender: '', ageMin: 18, ageMax: 99, sort: 'for-you', activeToday: false });
+    onApply({ city: '', gender: '', ageMin: 18, ageMax: 99, sort: 'for-you', activeToday: false, mode: 'all', category: '' });
   });
 }

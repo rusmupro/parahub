@@ -31,3 +31,12 @@ export function trackMetrikaPage(path, title) {
     /* analytics must never break navigation */
   }
 }
+
+/** Send a JS goal to Metrika. List of goal ids: docs/METRIKA.md. Never throws. */
+export function metrikaGoal(name) {
+  try {
+    if (typeof window.ym === 'function') window.ym(METRIKA_ID, 'reachGoal', name);
+  } catch {
+    /* analytics is best-effort */
+  }
+}

@@ -4,6 +4,7 @@ import { closeSheet, el, esc, icon, openSheet, toast } from '../ui.js';
 import { legalCheckboxesHTML, readLegalConsents, allLegalConsentsGiven, openCurrentUserLegalGate } from './legal.js';
 import { openOnboarding } from '../onboarding.js';
 import { clearSignupSource, getSignupSource } from '../signupSource.js';
+import { metrikaGoal } from '../metrika.js';
 
 export function openAuth({ mode = 'login', onSuccess = null, onClose = null, hint = '' } = {}) {
   let currentMode = mode;
@@ -200,6 +201,7 @@ export function openAuth({ mode = 'login', onSuccess = null, onClose = null, hin
             legal: legalConsents,
           });
           clearSignupSource();
+          metrikaGoal('signup');
           try {
             localStorage.removeItem('parahub.ref');
           } catch {

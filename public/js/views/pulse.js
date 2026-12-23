@@ -3,6 +3,7 @@ import { store } from '../store.js';
 import { navigate } from '../router.js';
 import { esc, icon, toast } from '../ui.js';
 import { openAuth } from './auth.js';
+import { metrikaGoal } from '../metrika.js';
 
 const money = new Intl.NumberFormat('ru-RU');
 const when = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -259,6 +260,7 @@ function matchBlock(data) {
 }
 
 async function sharePulseResult(type, data, extra = {}) {
+  metrikaGoal('pht_share_click');
   const params = new URLSearchParams({ type });
   if (type === 'rhythm') {
     params.set('hits', data.rhythm.hits);
@@ -531,6 +533,7 @@ export async function renderPulse(root) {
     charge?.addEventListener('click', () =>
       busy(charge, async () => {
         const result = await api.post('/api/pht/claim', { quest: 'daily' });
+        metrikaGoal('pulse_daily_charge');
         toast(`Пульс дня заряжен: +${result.amount} PHT${result.streak > 1 ? ` · серия ${result.streak}` : ''}`, 'ok');
         await refresh();
       }),
@@ -615,6 +618,7 @@ export async function renderPulse(root) {
     body.querySelector('[data-duo-invite]')?.addEventListener('click', (event) =>
       busy(event.currentTarget, async () => {
         const duo = await api.post('/api/pht/duo/invite', {});
+        metrikaGoal('duo_invite_created');
         toast('Приглашение в «Парный пульс» создано', 'ok');
         data = { ...data, duo };
         paint();
@@ -752,6 +756,7 @@ export async function renderPulse(root) {
     try {
       const result = await api.post('/api/pht/duo/accept', { code: incomingDuo });
       data = result.state;
+      metrikaGoal('duo_invite_accepted');
       toast(`Парный пульс с ${result.duo?.partner?.name || 'другом'} начался`, 'ok');
     } catch (error) {
       toast(error.message || 'Приглашение не сработало', 'error');

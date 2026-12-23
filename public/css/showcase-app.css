@@ -1,0 +1,61 @@
+/* PARAHUB «Витрина» inside the app, report/block UI and feed mode switch. */
+
+.showcase-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.showcase-toggle.is-active { background: var(--ink); color: var(--yellow); box-shadow: 2px 2px 0 var(--accent); }
+
+.card__business-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  background: var(--accent);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 8px;
+  font-weight: 850;
+  line-height: 1.1;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.showcase-fields { margin: 4px 0 12px; padding: 10px 11px 4px; border: 1.5px dashed var(--ink); border-radius: 12px; background: var(--teal-soft); }
+.showcase-fields summary { cursor: pointer; font-family: var(--font-display); font-size: 11px; font-weight: 850; }
+.showcase-fields[open] summary { margin-bottom: 8px; }
+.showcase-fields .field { margin-top: 9px; }
+
+.profile-business { padding: 13px 13px 12px; border: 2px solid var(--ink); border-radius: 2px 18px 2px 18px; background: #fff3c2; box-shadow: 3px 3px 0 var(--ink); }
+.profile-business h3 { margin: 5px 0 6px; font-family: var(--font-display); font-size: 19px; font-weight: 900; letter-spacing: -.04em; line-height: 1.05; }
+.profile-business p { margin: 0 0 9px; color: var(--ink-dim); font-size: 12px; line-height: 1.5; white-space: pre-line; }
+.profile-business a { display: inline-block; color: var(--ink); font-family: var(--font-display); font-size: 10px; font-weight: 850; text-underline-offset: 3px; }
+
+.profile-safety { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; margin: 10px 14px 24px; padding-top: 12px; border-top: 1px dashed var(--line-strong); }
+.profile-safety .link { padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 10px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.profile-safety .link:hover { color: var(--ink); }
+
+.report-sheet .field { margin-bottom: 12px; }
+.report-sheet .btn { width: 100%; }
+
+.admin-report { margin: 10px 0; padding: 11px 12px; border: 1.5px solid var(--ink); border-radius: 2px; background: var(--paper-hi); }
+.admin-report > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.admin-report b { font-family: var(--font-display); font-size: 11px; }
+.admin-report span, .admin-report small { color: var(--muted); font-size: 9px; }
+.admin-report p { margin: 7px 0 5px; font-size: 11px; line-height: 1.45; }
+.admin-report__actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

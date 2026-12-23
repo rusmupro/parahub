@@ -8,6 +8,7 @@ import { requireUser, requireSubscription, validators, rateLimit } from '../auth
 import { conversationView, messageView } from '../serialize.js';
 import { hasActiveSubscription } from '../db.js';
 import { notifyNewMessage } from '../notifications.js';
+import { isBlockedBetween } from '../safety.js';
 
 const CHAT_MEDIA_ROOT = path.join(config.dataDir, 'chat-media');
 const CHAT_MEDIA_TYPES = {
@@ -29,8 +30,9 @@ export function registerChatRoutes(router) {
           ORDER BY last_message_at DESC`,
       )
       .all(me.id, me.id);
+    const visibleRows = rows.filter((row) => !isBlockedBetween(me.id, row.user_a === me.id ? row.user_b : row.user_a));
     sendJson(res, 200, {
-      items: rows.map((row) => conversationView(row, me.id)),
+      items: visibleRows.map((row) => conversationView(row, me.id)),
       capabilities: {
         canMessage: Boolean(hasActiveSubscription(me.id)),
         messagesRequireSubscription: config.monetization.messagesRequireSubscription,
@@ -49,6 +51,7 @@ export function registerChatRoutes(router) {
       .get(targetId);
     if (!target) throw notFound('Профиль не найден');
     if (target.moderation_status !== 'approved') throw notFound('Профиль не найден');
+    if (isBlockedBetween(me.id, targetId)) throw forbidden('Пользователь недоступен');
 
     const [a, b] = [me.id, targetId].sort();
     const existing = db.prepare('SELECT * FROM conversations WHERE user_a = ? AND user_b = ?').get(a, b);
@@ -279,5 +282,7 @@ function loadConversation(id, viewerId) {
   if (conversation.user_a !== viewerId && conversation.user_b !== viewerId) {
     throw forbidden('Это чужой диалог');
   }
+  const otherId = conversation.user_a === viewerId ? conversation.user_b : conversation.user_a;
+  if (isBlockedBetween(viewerId, otherId)) throw forbidden('Диалог недоступен: пользователь заблокирован');
   return conversation;
 }

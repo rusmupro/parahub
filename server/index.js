@@ -22,6 +22,7 @@ import { db } from './db.js';
 import { videoView } from './serialize.js';
 import { startTelegramAdminBot } from './adminBot.js';
 import { startPhtTelegramScheduler } from './pulseTelegram.js';
+import { registerSafetyRoutes } from './routes/safety.js';
 import { readAdminSession } from './adminAuth.js';
 import { verifyReviewToken } from './videoReview.js';
 
@@ -37,6 +38,7 @@ registerAccountRoutes(router);
 registerPushRoutes(router);
 registerAnalyticsRoutes(router);
 registerPhtRoutes(router);
+registerSafetyRoutes(router);
 
 const SAFE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',

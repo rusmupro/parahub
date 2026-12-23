@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { store } from '../store.js';
 import { esc, toast } from '../ui.js';
 import { openAuth } from './auth.js';
+import { metrikaGoal } from '../metrika.js';
 
 async function shareMatch(state) {
   const result = state.result;
@@ -68,7 +69,11 @@ export async function renderMatch(root, code) {
       const answers = state.questions.map((_, i) => form.querySelector(`input[name="q${i}"]:checked`)?.value);
       if (answers.some((value) => value === undefined)) { toast('Ответь на все пять вопросов', 'info'); return; }
       const button = form.querySelector('button[type="submit"]'); button.disabled = true;
-      try { state = await api.post(`/api/pht/match/${encodeURIComponent(code)}/answer`, { answers: answers.map(Number) }); paint(); }
+      try {
+        state = await api.post(`/api/pht/match/${encodeURIComponent(code)}/answer`, { answers: answers.map(Number) });
+        metrikaGoal('match_answered');
+        paint();
+      }
       catch (error) { toast(error.message || 'Не получилось', 'error'); button.disabled = false; }
     });
   } else if (state.isCreator) {
@@ -97,7 +102,11 @@ export async function renderMatch(root, code) {
         event.preventDefault(); const form = event.currentTarget; const answers = state.questions.map((_, i) => form.querySelector(`input[name="q${i}"]:checked`)?.value);
         if (answers.some((v) => v === undefined)) { toast('Ответь на все пять вопросов', 'info'); return; }
         event.currentTarget.querySelector('button[type="submit"]').disabled = true;
-        try { state = await api.post(`/api/pht/match/${encodeURIComponent(code)}/answer`, { answers: answers.map(Number) }); paint(); } catch (error) { toast(error.message || 'Не получилось', 'error'); }
+        try {
+          state = await api.post(`/api/pht/match/${encodeURIComponent(code)}/answer`, { answers: answers.map(Number) });
+          metrikaGoal(state.isCreator ? 'match_created' : 'match_answered');
+          paint();
+        } catch (error) { toast(error.message || 'Не получилось', 'error'); }
       });
     }
   }

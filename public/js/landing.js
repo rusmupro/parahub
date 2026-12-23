@@ -52,6 +52,15 @@ if ('IntersectionObserver' in window) {
 
 /* ---------- «Не только про любовь»: animated showcase spread ---------- */
 const showcase = document.querySelector('[data-showcase]');
+document.querySelectorAll('a[href="/app?from=showcase"]').forEach((link) => {
+  link.addEventListener('click', () => {
+    try {
+      window.ym?.(115406603, 'reachGoal', 'showcase_cta_click');
+    } catch {
+      /* Metrika is optional */
+    }
+  });
+});
 if (showcase) {
   const counters = [...showcase.querySelectorAll('[data-showcase-count]')];
   let countersDone = false;

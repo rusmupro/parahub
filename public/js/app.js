@@ -15,6 +15,7 @@ import { registerServiceWorker } from './pwa.js';
 import { initInstallBanner } from './installBanner.js';
 import { initTelegram, syncTelegramBackButton } from './telegram.js';
 import { captureSignupSource, trackVisit } from './signupSource.js';
+import { trackMetrikaPage } from './metrika.js';
 
 captureSignupSource();
 trackVisit();
@@ -131,6 +132,7 @@ async function renderRoute() {
   activeRoute = { tab: route.tab, fullscreen: Boolean(route.fullscreen) };
   renderTabbar(route.tab, route.fullscreen);
   document.title = `${route.title} · PARAHUB`;
+  trackMetrikaPage(path, document.title);
   syncTelegramBackButton(Boolean(route.fullscreen) || path.startsWith('/u/'));
 }
 

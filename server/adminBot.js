@@ -720,6 +720,28 @@ async function forwardSupportToAdmins(telegramUser, text) {
 }
 
 export async function handleTelegramAdminUpdate(update) {
+  if (update.my_chat_member) {
+    const membership = update.my_chat_member;
+    const chat = membership.chat;
+    const member = membership.new_chat_member;
+    const actor = membership.from;
+    const expectedBot = String(process.env.TELEGRAM_BOT_USERNAME || 'parahub_app').toLowerCase();
+    const bot = member?.user;
+    const addedByAdmin = actor && adminByTelegram(actor.id);
+    if (
+      chat?.type === 'channel' &&
+      ['administrator', 'creator'].includes(member?.status) &&
+      bot?.is_bot &&
+      String(bot.username || '').toLowerCase() === expectedBot &&
+      addedByAdmin
+    ) {
+      db.prepare(
+        "INSERT INTO admin_bot_state (key, value) VALUES ('smm_telegram_channel_id', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      ).run(String(chat.id));
+      console.log(`[admin-bot] SMM Telegram channel saved: ${chat.id}`);
+    }
+    return;
+  }
   if (update.callback_query) {
     const callback = update.callback_query;
     const admin = adminByTelegram(callback.from?.id);
@@ -885,7 +907,11 @@ export function startTelegramAdminBot() {
       try {
         const updates = await call(
           'getUpdates',
-          { offset: offset ? offset + 1 : undefined, timeout: POLL_TIMEOUT_MS / 1000, allowed_updates: ['message', 'callback_query'] },
+          {
+            offset: offset ? offset + 1 : undefined,
+            timeout: POLL_TIMEOUT_MS / 1000,
+            allowed_updates: ['message', 'callback_query', 'my_chat_member'],
+          },
           POLL_TIMEOUT_MS + 10_000,
         );
         for (const update of updates || []) {

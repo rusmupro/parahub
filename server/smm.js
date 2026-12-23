@@ -37,7 +37,17 @@ export const SMM_NETWORKS = Object.freeze({
 
 const env = (name) => String(process.env[name] || '').trim();
 const botUsername = () => env('TELEGRAM_BOT_USERNAME') || 'parahub_app';
-const telegramTarget = () => env('SMM_TELEGRAM_CHANNEL') || '@parahub_ru';
+function telegramTarget() {
+  const configured = env('SMM_TELEGRAM_CHANNEL');
+  if (configured) return configured;
+  try {
+    return String(
+      db.prepare("SELECT value FROM admin_bot_state WHERE key = 'smm_telegram_channel_id'").get()?.value || '',
+    ).trim();
+  } catch {
+    return '';
+  }
+}
 const vkOwner = () => env('VK_SMM_OWNER_ID');
 const instagramUser = () => env('INSTAGRAM_USER_ID');
 
@@ -64,27 +74,32 @@ function instagramImageUrl(mediaUrl) {
  * bot can actually publish right now. No secret values are ever returned.
  */
 export async function smmConnections() {
+  const telegramChannel = telegramTarget();
   const tg = {
     id: 'telegram',
     label: 'Telegram',
-    configured: Boolean(botToken()),
+    configured: Boolean(botToken() && telegramChannel),
     ready: false,
-    target: telegramTarget(),
-    detail: `Бот @${botUsername()} → канал ${telegramTarget()}`,
+    target: telegramChannel || 'не выбран',
+    detail: `Бот @${botUsername()} → ${telegramChannel ? 'канал сервиса' : 'канал не выбран'}`,
     error: '',
     maxText: SMM_NETWORKS.telegram.maxText,
   };
   if (tg.configured) {
     try {
-      const chat = await call('getChat', { chat_id: telegramTarget() });
-      tg.title = chat.title || telegramTarget();
-      await call('sendChatAction', { chat_id: telegramTarget(), action: 'typing' });
+      const chat = await call('getChat', { chat_id: telegramChannel });
+      tg.title = chat.title || telegramChannel;
+      tg.target = chat.username ? `@${chat.username}` : chat.title || telegramChannel;
+      tg.detail = `Бот @${botUsername()} → ${tg.target}`;
+      await call('sendChatAction', { chat_id: telegramChannel, action: 'typing' });
       tg.ready = true;
     } catch (error) {
       tg.error = telegramFriendlyError(error.message);
     }
   } else {
-    tg.error = 'Не задан TELEGRAM_BOT_TOKEN в окружении.';
+    tg.error = botToken()
+      ? `Канал для публикации ещё не определён. Добавьте @${botUsername()} администратором канала — его ID сохранится автоматически.`
+      : 'Не задан TELEGRAM_BOT_TOKEN в окружении.';
   }
   const vk = {
     id: 'vk',

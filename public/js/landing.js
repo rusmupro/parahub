@@ -50,6 +50,46 @@ if ('IntersectionObserver' in window) {
   revealNodes.forEach((node) => node.classList.add('is-visible'));
 }
 
+/* ---------- «Не только про любовь»: animated showcase spread ---------- */
+const showcase = document.querySelector('[data-showcase]');
+if (showcase) {
+  const counters = [...showcase.querySelectorAll('[data-showcase-count]')];
+  let countersDone = false;
+  const runCounters = () => {
+    if (countersDone || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    countersDone = true;
+    for (const node of counters) {
+      const target = Number(node.dataset.showcaseCount) || 0;
+      const suffix = node.dataset.showcaseSuffix || '';
+      if (!target) continue;
+      const started = performance.now();
+      const duration = 950 + target * 35;
+      const frame = (time) => {
+        const progress = Math.min(1, (time - started) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        node.textContent = `${Math.round(target * eased)}${suffix}`;
+        if (progress < 1) requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }
+  };
+  if ('IntersectionObserver' in window) {
+    const showcaseObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          entry.target.classList.toggle('is-live', entry.isIntersecting);
+          if (entry.isIntersecting) runCounters();
+        }
+      },
+      { threshold: 0.16 },
+    );
+    showcaseObserver.observe(showcase);
+  } else {
+    showcase.classList.add('is-live');
+    runCounters();
+  }
+}
+
 /* ---------- sticky nav backdrop ---------- */
 const nav = document.querySelector('.nav');
 const onScroll = () => nav?.classList.toggle('is-scrolled', window.scrollY > 24);

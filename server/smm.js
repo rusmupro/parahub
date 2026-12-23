@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
-import { generateSmmAgentContent } from './smmAgent.js';
+import { generateSmmAgentContent, reviseSmmAgentMedia } from './smmAgent.js';
 import { db, now } from './db.js';
 import { badRequest } from './http.js';
 import { botToken, call, callMultipart } from './telegramApi.js';
@@ -41,6 +41,9 @@ function ensureSmmColumn(name, definition) {
 ensureSmmColumn('source', "TEXT NOT NULL DEFAULT 'manual'");
 ensureSmmColumn('brief', "TEXT NOT NULL DEFAULT ''");
 ensureSmmColumn('approved_at', 'INTEGER');
+ensureSmmColumn('audio_url', "TEXT NOT NULL DEFAULT ''");
+ensureSmmColumn('audio_duration_ms', 'INTEGER NOT NULL DEFAULT 0');
+ensureSmmColumn('audio_error', "TEXT NOT NULL DEFAULT ''");
 
 export const SMM_NETWORKS = Object.freeze({
   telegram: { id: 'telegram', label: 'Telegram', maxText: 4096 },
@@ -116,6 +119,19 @@ function localSmmMedia(mediaUrl) {
   };
 }
 
+function localSmmAudio(audioUrl) {
+  const match = /^\/media\/smm\/([A-Za-z0-9_-]+\.ogg)$/i.exec(String(audioUrl || '').trim());
+  if (!match) return null;
+  return { filename: match[1], path: path.join(config.mediaDir, 'smm', match[1]) };
+}
+
+function normalizeAudioUrl(value) {
+  const url = String(value || '').trim();
+  if (!url) return '';
+  if (!/^\/media\/smm\/[A-Za-z0-9_-]+\.ogg$/i.test(url)) throw badRequest('Некорректная ссылка на озвучку');
+  return url;
+}
+
 /**
  * Describes which destinations are configured and, for Telegram, whether the
  * bot can actually publish right now. No secret values are ever returned.
@@ -132,6 +148,7 @@ export async function smmConnections() {
     error: '',
     maxText: SMM_NETWORKS.telegram.maxText,
     media: [],
+    audio: false,
   };
   if (tg.configured) {
     try {
@@ -142,6 +159,7 @@ export async function smmConnections() {
       await call('sendChatAction', { chat_id: telegramChannel, action: 'typing' });
       tg.ready = true;
       tg.media = ['image', 'video'];
+      tg.audio = true;
     } catch (error) {
       tg.error = telegramFriendlyError(error.message);
     }
@@ -209,6 +227,9 @@ function postView(row, deliveries = []) {
     mediaUrl,
     mediaKind,
     posterUrl: mediaKind === 'video' && mediaUrl.startsWith('/media/smm/') ? mediaUrl.replace(/\.mp4$/i, '.jpg') : '',
+    audioUrl: row.audio_url || '',
+    audioDurationMs: Number(row.audio_duration_ms) || 0,
+    audioError: row.audio_error || '',
     status: row.status,
     source: row.source || 'manual',
     brief: row.brief || '',
@@ -288,13 +309,16 @@ export async function createSmmAgentPost({ brief, format = 'image', adminId }) {
   const at = now();
   const text = normalizeText(generated.text);
   const media = normalizeMediaUrl(generated.mediaUrl);
+  const audioUrl = normalizeAudioUrl(generated.audioUrl || '');
+  const audioDurationMs = Math.max(0, Math.round(Number(generated.audioDurationMs) || 0));
+  const audioError = String(generated.audioError || '').slice(0, 500);
   db.prepare(
-    "INSERT INTO smm_posts (id, admin_id, text, media_url, status, created_at, updated_at, source, brief) VALUES (?,?,?,?, 'review', ?, ?, 'agent', ?)",
-  ).run(id, String(adminId), text, media, at, at, cleanBrief);
+    "INSERT INTO smm_posts (id, admin_id, text, media_url, status, created_at, updated_at, source, brief, audio_url, audio_duration_ms, audio_error) VALUES (?,?,?,?, 'review', ?, ?, 'agent', ?, ?, ?, ?)",
+  ).run(id, String(adminId), text, media, at, at, cleanBrief, audioUrl, audioDurationMs, audioError);
   return getSmmPost(id);
 }
 
-export function approveSmmAgentPost({ id, text, adminId }) {
+export async function approveSmmAgentPost({ id, text, adminId }) {
   const row = db.prepare('SELECT * FROM smm_posts WHERE id = ?').get(id);
   if (!row || row.source !== 'agent') throw badRequest('Черновик агента не найден');
   if (!['review', 'approved', 'partial', 'failed'].includes(row.status)) {
@@ -305,9 +329,23 @@ export function approveSmmAgentPost({ id, text, adminId }) {
   if (media && cleanText.length > 1024) {
     throw badRequest('Для публикации изображения или видео в Telegram подпись должна быть не длиннее 1024 символов');
   }
+  let audioUrl = row.audio_url || '';
+  let audioDurationMs = Number(row.audio_duration_ms) || 0;
+  let audioError = row.audio_error || '';
+  if (cleanText !== row.text) {
+    // Editing changes what the narrator must say: rebuild both the creative
+    // and its Russian voice track from the final approved text.
+    const revised = await reviseSmmAgentMedia({ id, text: cleanText, format: media?.kind || 'video' });
+    audioUrl = normalizeAudioUrl(revised.audioUrl || '');
+    audioDurationMs = Math.max(0, Math.round(Number(revised.durationMs) || 0));
+    audioError = String(revised.error || '').slice(0, 500);
+  }
   const at = now();
-  db.prepare("UPDATE smm_posts SET text = ?, status = 'approved', approved_at = ?, updated_at = ?, admin_id = ? WHERE id = ?").run(
+  db.prepare("UPDATE smm_posts SET text = ?, audio_url = ?, audio_duration_ms = ?, audio_error = ?, status = 'approved', approved_at = ?, updated_at = ?, admin_id = ? WHERE id = ?").run(
     cleanText,
+    audioUrl,
+    audioDurationMs,
+    audioError,
     at,
     at,
     String(adminId),
@@ -316,7 +354,7 @@ export function approveSmmAgentPost({ id, text, adminId }) {
   return getSmmPost(id);
 }
 
-async function publishTelegram(text, media) {
+async function publishTelegram(text, media, audio) {
   const target = telegramTarget();
   let message;
   if (media?.kind === 'image') {
@@ -325,6 +363,21 @@ async function publishTelegram(text, media) {
       { chat_id: target, caption: text },
       { field: 'photo', path: media.path, filename: media.filename, contentType: 'image/jpeg' },
     );
+    if (audio?.path) {
+      try {
+        await callMultipart(
+          'sendVoice',
+          { chat_id: target, ...(audio.durationSec ? { duration: audio.durationSec } : {}) },
+          { field: 'voice', path: audio.path, filename: audio.filename, contentType: 'audio/ogg' },
+        );
+      } catch (error) {
+        const wrapped = new Error(
+          `Фото уже опубликовано (сообщение ${message.message_id}), но голосовая озвучка не отправилась: ${String(error.message || 'ошибка Telegram')}`,
+        );
+        wrapped.partialPublished = true;
+        throw wrapped;
+      }
+    }
   } else if (media?.kind === 'video') {
     message = await callMultipart(
       'sendVideo',
@@ -464,7 +517,7 @@ async function publishInstagram(text, mediaUrl) {
 }
 
 const publishers = {
-  telegram: (text, _mediaUrl, media) => publishTelegram(text, media),
+  telegram: (text, _mediaUrl, media, audio) => publishTelegram(text, media, audio),
   vk: (text, _mediaUrl, media) => publishVk(text, media),
   instagram: (text, mediaUrl) => publishInstagram(text, mediaUrl),
 };
@@ -504,6 +557,19 @@ export async function publishSmmPost({ text, networks = [], mediaUrl = '', admin
       throw badRequest('Сгенерированный файл не найден — попросите агента собрать публикацию заново');
     }
   }
+  let audio = null;
+  if (existing?.audio_url) {
+    audio = localSmmAudio(existing.audio_url);
+    if (audio) {
+      try {
+        const stat = await fs.stat(audio.path);
+        if (!stat.isFile()) throw new Error('not a file');
+      } catch {
+        throw badRequest('Файл русской озвучки не найден — попросите агента собрать публикацию заново');
+      }
+      audio.durationSec = Math.max(1, Math.ceil((Number(existing.audio_duration_ms) || 0) / 1000));
+    }
+  }
   for (const network of selected) {
     if (!SMM_NETWORKS[network]) throw badRequest(`Неизвестная площадка: ${network}`);
     const max = network === 'telegram' && media ? 1024 : SMM_NETWORKS[network].maxText;
@@ -517,6 +583,9 @@ export async function publishSmmPost({ text, networks = [], mediaUrl = '', admin
   }
   if (selected.includes('instagram') && media?.kind === 'video') {
     throw badRequest('Видео из локального агента можно опубликовать в Telegram. Для Instagram выберите изображение.');
+  }
+  if (audio && selected.some((network) => network !== 'telegram')) {
+    throw badRequest('Озвученные посты пока публикуются только в Telegram. Оставьте только Telegram или создайте вариант без озвучки.');
   }
   if (selected.includes('instagram') && !/^https:\/\//i.test(instagramImageUrl(cleanMedia))) {
     throw badRequest('Для Instagram нужна публичная HTTPS-ссылка на изображение');
@@ -554,7 +623,7 @@ export async function publishSmmPost({ text, networks = [], mediaUrl = '', admin
   let okCount = 0;
   for (const network of selected) {
     try {
-      const result = await publishers[network](cleanText, cleanMedia, media);
+      const result = await publishers[network](cleanText, cleanMedia, media, audio);
       db.prepare(
         "UPDATE smm_deliveries SET status = 'published', external_id = ?, external_url = ?, error = '', attempted_at = ? WHERE post_id = ? AND network = ?",
       ).run(result.externalId || '', result.externalUrl || '', now(), id, network);

@@ -25,6 +25,12 @@ function rememberDraft(text, mediaUrl) {
   }
 }
 
+function versionedMediaUrl(url, version) {
+  const value = String(url || '');
+  if (!value || !version || !value.startsWith('/media/smm/')) return value;
+  return `${value}${value.includes('?') ? '&' : '?'}v=${encodeURIComponent(version)}`;
+}
+
 function when(ts) {
   try {
     return new Intl.DateTimeFormat('ru-RU', {
@@ -97,8 +103,8 @@ function postMarkup(post) {
     post.source === 'agent' && post.mediaUrl
       ? `<div class="smm-post__media">${
           post.mediaKind === 'video'
-            ? `<video src="${esc(post.mediaUrl)}" ${post.posterUrl ? `poster="${esc(post.posterUrl)}"` : ''} muted playsinline preload="metadata"></video>`
-            : `<img src="${esc(post.mediaUrl)}" alt="Креатив SMM-агента" loading="lazy" />`
+            ? `<video src="${esc(versionedMediaUrl(post.mediaUrl, post.updatedAt))}" ${post.posterUrl ? `poster="${esc(versionedMediaUrl(post.posterUrl, post.updatedAt))}"` : ''} muted playsinline preload="metadata"></video>`
+            : `<img src="${esc(versionedMediaUrl(post.mediaUrl, post.updatedAt))}" alt="Креатив SMM-агента" loading="lazy" />`
         }</div>`
       : '';
   return `
@@ -107,7 +113,7 @@ function postMarkup(post) {
         <span class="smm-status smm-status--${esc(post.status)}">${esc(POST_STATUS[post.status] || post.status)}</span>
         <time>${esc(when(post.createdAt))}</time>
       </header>
-      ${post.source === 'agent' ? `<span class="smm-post__agent">${icon('sparkles')} SMM-агент</span>` : ''}
+      ${post.source === 'agent' ? `<span class="smm-post__agent">${icon('sparkles')} SMM-агент${post.audioUrl ? ` · ${icon('mic')} озвучено` : ''}</span>` : ''}
       <p class="smm-post__text">${esc(post.text)}</p>
       ${agentMedia}
       ${deliveries}
@@ -162,7 +168,7 @@ export async function mountAdminSmm(root) {
           </div>
           <span class="smm-agent__badge">локально · бесплатно</span>
         </div>
-        <p class="smm-agent__lead">Расскажите, какой пост нужен. Агент соберёт текст и нарисует брендированную картинку или короткое вертикальное видео. Ничего не опубликуется, пока вы не нажмёте «Одобрить».</p>
+        <p class="smm-agent__lead">Расскажите, какой пост нужен. Агент соберёт текст, озвучит его чётким русским голосом и нарисует брендированную картинку или короткое вертикальное видео. Ничего не опубликуется, пока вы не нажмёте «Одобрить».</p>
         <label class="smm-agent__label" for="smm-agent-brief">Что сделать?</label>
         <textarea id="smm-agent-brief" class="smm-agent__brief" data-agent-brief maxlength="1200" rows="3" placeholder="Например: напиши пост-анонс, что просмотр видеоанкет теперь бесплатный для всех. Сделай бодро и добавь призыв перейти на сайт."></textarea>
         <div class="smm-agent__briefbar">
@@ -296,7 +302,8 @@ export async function mountAdminSmm(root) {
     const unsupported = agentMedia?.mediaKind
       ? chosen.find((item) => !Array.isArray(item.media) || !item.media.includes(agentMedia.mediaKind))
       : null;
-    publishButton.disabled = !chosen.length || !state.text.trim() || over || needsApproval || Boolean(unsupported);
+    const noVoice = agentMedia?.audioUrl ? chosen.find((item) => !item.audio) : null;
+    publishButton.disabled = !chosen.length || !state.text.trim() || over || needsApproval || Boolean(unsupported) || Boolean(noVoice);
     noteEl.textContent = !state.connections.some((item) => item.ready)
       ? 'Пока нет готовых площадок. Добавьте бота в администраторы канала или подключите API.'
       : !chosen.length
@@ -305,6 +312,8 @@ export async function mountAdminSmm(root) {
           ? 'Сначала прочитайте текст и превью, затем нажмите «Одобрить».'
           : unsupported
             ? `${unsupported.label} не принимает ${agentMedia.mediaKind === 'video' ? 'видео' : 'изображения'} из локального агента. Снимите эту площадку или выберите другой формат.`
+          : noVoice
+            ? `${noVoice.label} не поддерживает русскую озвучку агента. Оставьте Telegram или создайте публикацию без озвучки.`
         : over
           ? agentMedia
             ? 'Для креатива с подписью максимум 1024 символа — сократите текст.'
@@ -321,13 +330,21 @@ export async function mountAdminSmm(root) {
       return;
     }
     agentReviewEl.hidden = false;
-    const mediaKey = `${agent.postId}:${agent.mediaUrl}`;
+    const mediaKey = `${agent.postId}:${agent.mediaUrl}:${agent.version || ''}:${agent.audioUrl || ''}`;
     if (agentMediaEl.dataset.key !== mediaKey) {
       agentMediaEl.dataset.key = mediaKey;
+      const videoSrc = versionedMediaUrl(agent.mediaUrl, agent.version);
+      const posterSrc = versionedMediaUrl(agent.posterUrl, agent.version);
       if (agent.mediaKind === 'video') {
-        agentMediaEl.innerHTML = `<video data-smm-agent-player controls playsinline preload="metadata" src="${esc(agent.mediaUrl)}" ${agent.posterUrl ? `poster="${esc(agent.posterUrl)}"` : ''}></video>`;
+        const voiceNote = agent.audioUrl
+          ? `<div class="smm-agent-review__voice-note">${icon('volume')}Голос встроен в видео</div>`
+          : '';
+        agentMediaEl.innerHTML = `<video data-smm-agent-player controls playsinline preload="metadata" src="${esc(videoSrc)}" ${posterSrc ? `poster="${esc(posterSrc)}"` : ''}></video>${voiceNote}`;
       } else {
-        agentMediaEl.innerHTML = `<img src="${esc(agent.mediaUrl)}" alt="Креатив, созданный SMM-агентом PARAHUB" />`;
+        const audio = agent.audioUrl
+          ? `<div class="smm-agent-review__audio"><span>${icon('volume')}Русская озвучка</span><audio controls preload="metadata" src="${esc(versionedMediaUrl(agent.audioUrl, agent.version))}"></audio></div>`
+          : '';
+        agentMediaEl.innerHTML = `<img src="${esc(videoSrc)}" alt="Креатив, созданный SMM-агентом PARAHUB" />${audio}`;
       }
     }
     agentReviewEl.classList.toggle('is-approved', Boolean(agent.approved));
@@ -337,11 +354,16 @@ export async function mountAdminSmm(root) {
         ? 'Одобрено, но не все площадки приняли публикацию'
         : 'Одобрено — можно публиковать'
       : 'Ждёт вашего одобрения';
+    const narrationNote = agent.audioUrl
+      ? ' Озвучка готова.'
+      : agent.audioError
+        ? ` Озвучка не создана: ${agent.audioError}.`
+        : '';
     agentReviewNote.textContent = agent.approved
       ? retry
         ? 'Текст можно исправить и одобрить заново. Для повтора отправьте пост в площадки с ошибкой.'
-        : 'Текст можно исправить выше. Если измените его, понадобится одобрить заново.'
-      : 'Проверьте текст и креатив. После одобрения станет доступна кнопка «Опубликовать».';
+        : `Текст можно исправить выше. Если измените его, агент заново создаст креатив и озвучку, а одобрить понадобится снова.${narrationNote}`
+      : `Проверьте текст, креатив и звук. После одобрения станет доступна кнопка «Опубликовать».${narrationNote}`;
     agentApproveButton.disabled = Boolean(agent.approved);
     agentApproveButton.innerHTML = `${icon(agent.approved ? 'check' : 'sparkles')}${agent.approved ? 'Одобрено' : 'Одобрить'}`;
   }
@@ -355,7 +377,12 @@ export async function mountAdminSmm(root) {
       mediaKind: post.mediaKind || '',
       mediaUrl: post.mediaUrl || '',
       posterUrl: post.posterUrl || '',
+      audioUrl: post.audioUrl || '',
+      audioDurationMs: Number(post.audioDurationMs) || 0,
+      audioError: post.audioError || '',
+      version: post.updatedAt || post.approvedAt || Date.now(),
       status: post.status,
+      sourceText: post.text || '',
     };
     textarea.value = post.text || '';
     state.text = textarea.value;
@@ -640,11 +667,11 @@ export async function mountAdminSmm(root) {
     }
     const format = root.querySelector('input[name="smm-agent-format"]:checked')?.value === 'video' ? 'video' : 'image';
     agentGenerateButton.disabled = true;
-    agentGenerateButton.innerHTML = `${icon('refresh')}${format === 'video' ? 'Собираю видео…' : 'Рисую…'}`;
+    agentGenerateButton.innerHTML = `${icon('refresh')}${format === 'video' ? 'Собираю и озвучиваю…' : 'Рисую и озвучиваю…'}`;
     agentStatusEl.textContent =
       format === 'video'
-        ? 'Собираю текст и три слайда для короткого видео. Это займёт несколько секунд.'
-        : 'Собираю текст и рисую брендированную картинку…';
+        ? 'Собираю текст, синтезирую русский голос и монтирую видео. Это может занять до 30–40 секунд.'
+        : 'Собираю текст, записываю русскую озвучку и рисую брендированную картинку…';
     try {
       const data = await api.post('/api/admin/smm/agent/generate', { brief, format });
       if (!alive) return;
@@ -654,17 +681,24 @@ export async function mountAdminSmm(root) {
       mediaInput.value = '';
       state.mediaUrl = '';
       loadAgentPost(post);
-      const compatible = state.connections.filter((item) => item.ready && (item.media || []).includes(post.mediaKind));
+      const compatible = state.connections.filter(
+        (item) => item.ready && (item.media || []).includes(post.mediaKind) && (!post.audioUrl || item.audio),
+      );
       const compatibleIds = new Set(compatible.map((item) => item.id));
       state.selected = new Set([...state.selected].filter((id) => compatibleIds.has(id)));
       if (!state.selected.size) state.selected = new Set(compatibleIds);
       syncSelection();
       renderPosts();
+      const voiceMessage = post.audioUrl
+        ? ' Русский голос готов и добавлен.'
+        : post.audioError
+          ? ` Озвучка не создана: ${post.audioError}.`
+          : '';
       agentStatusEl.textContent =
         format === 'video'
-          ? 'Видео готово. Проверьте превью и текст, затем нажмите «Одобрить».'
-          : 'Изображение готово. Проверьте превью и текст, затем нажмите «Одобрить».';
-      toast('Черновик агента готов — проверьте и одобрите', 'ok', 3600);
+          ? `Видео готово.${voiceMessage} Включите звук в плеере, проверьте превью и текст, затем нажмите «Одобрить».`
+          : `Изображение и аудиопревью готовы.${voiceMessage} Проверьте текст и звук, затем нажмите «Одобрить».`;
+      toast(post.audioUrl ? 'Черновик и русская озвучка готовы — проверьте и одобрите' : 'Черновик агента готов — проверьте и одобрите', 'ok', 3600);
       root.querySelector('.smm-writer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (error) {
       if (!alive) return;
@@ -686,7 +720,11 @@ export async function mountAdminSmm(root) {
       return;
     }
     agentApproveButton.disabled = true;
-    agentApproveButton.innerHTML = `${icon('refresh')}Одобряю…`;
+    const textChanged = textarea.value.trim() !== (state.agent.sourceText || '');
+    agentApproveButton.innerHTML = `${icon('refresh')}${textChanged ? 'Одобряю и обновляю…' : 'Одобряю…'}`;
+    if (textChanged) {
+      agentStatusEl.textContent = 'Текст изменён: пересоздаю озвучку и креатив, затем одобрю. Подождите…';
+    }
     try {
       const data = await api.post('/api/admin/smm/agent/approve', {
         id: state.agent.postId,
@@ -697,7 +735,14 @@ export async function mountAdminSmm(root) {
       state.agent.approved = true;
       state.agent.attempted = '';
       state.agent.status = 'approved';
-      agentStatusEl.textContent = 'Одобрено. Выберите площадки и нажмите «Опубликовать» — только сейчас публикация станет доступна.';
+      state.agent.audioUrl = data.post.audioUrl || '';
+      state.agent.audioDurationMs = Number(data.post.audioDurationMs) || 0;
+      state.agent.audioError = data.post.audioError || '';
+      state.agent.version = data.post.updatedAt || Date.now();
+      state.agent.sourceText = data.post.text || textarea.value;
+      agentStatusEl.textContent = textChanged
+        ? 'Текст изменён: озвучка и креатив пересозданы. Пост одобрен — выберите площадки и публикуйте.'
+        : 'Одобрено. Выберите площадки и нажмите «Опубликовать» — только сейчас публикация станет доступна.';
       renderAgentReview();
       renderPosts();
       updateComposer();

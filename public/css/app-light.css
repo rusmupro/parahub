@@ -5775,6 +5775,45 @@ html.is-telegram .tabbar {
   object-fit: contain;
 }
 
+.smm-agent-review__audio {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-top: 1.5px solid var(--ink);
+  background: var(--paper-hi);
+}
+
+.smm-agent-review__audio span,
+.smm-agent-review__voice-note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #155d58;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.smm-agent-review__audio span svg,
+.smm-agent-review__voice-note svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.smm-agent-review__audio audio {
+  display: block;
+  width: 100%;
+  height: 34px;
+}
+
+.smm-agent-review__voice-note {
+  padding: 7px 9px;
+  border-top: 1.5px solid var(--ink);
+  background: var(--paper-hi);
+}
+
 .smm-agent-review__body {
   min-width: 0;
 }

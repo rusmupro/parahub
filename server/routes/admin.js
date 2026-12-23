@@ -284,7 +284,7 @@ export function registerAdminRoutes(router) {
   router.post('/api/admin/smm/agent/approve', async ({ req, res, user }) => {
     const { admin } = requireAdminUnlocked(req, user);
     const body = await readJson(req);
-    const post = approveSmmAgentPost({ id: body.id, text: body.text, adminId: admin.id });
+    const post = await approveSmmAgentPost({ id: body.id, text: body.text, adminId: admin.id });
     sendJson(res, 200, { post });
   });
 

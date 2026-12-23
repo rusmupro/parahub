@@ -6,6 +6,7 @@
  * server. No third-party generation service or API key is involved.
  */
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -378,7 +379,7 @@ export async function renderVideoSlides({ headline, text, id }) {
   return files;
 }
 
-function runFfmpeg(args) {
+function runFfmpeg(args, timeoutMs = 120_000) {
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
     let stderr = '';
@@ -392,35 +393,155 @@ function runFfmpeg(args) {
     });
     const timer = setTimeout(() => {
       try { child.kill('SIGKILL'); } catch { /* already done */ }
-    }, 120_000);
+      reject(new Error('ffmpeg: превышено время рендера'));
+    }, timeoutMs);
     child.on('close', () => clearTimeout(timer));
   });
 }
 
-async function renderVideo({ headline, text, id }) {
+/**
+ * Converts display copy into words Piper will pronounce naturally in Russian.
+ * Links and brand names are spelled the way they should sound, not read as
+ * Latin characters or a URL.
+ */
+export function russianSpeechText(value) {
+  return String(value || '')
+    .replace(/https?:\/\/(?:www\.)?parahub\.ru[^\s)]*/gi, ' на сайте парахаб точка ру ')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/@parahub_app\b/gi, ' парахаб приложение ')
+    .replace(/PARAHUB\+/gi, 'Парахаб плюс')
+    .replace(/PARAHUB\b/gi, 'Парахаб')
+    .replace(/\b18\+/g, 'восемнадцать плюс')
+    .replace(/[→←↑↓•·|#*_`<>«»"]/g, ' ')
+    .replace(/\p{Extended_Pictographic}/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function readWavDurationMs(file) {
+  const buffer = await fs.readFile(file);
+  let offset = 12;
+  let sampleRate = 22050;
+  let channels = 1;
+  let bits = 16;
+  let dataBytes = Math.max(0, buffer.length - 44);
+  while (offset + 8 <= buffer.length) {
+    const id = buffer.toString('ascii', offset, offset + 4);
+    const size = buffer.readUInt32LE(offset + 4);
+    if (id === 'fmt ' && offset + 24 <= buffer.length) {
+      channels = buffer.readUInt16LE(offset + 10);
+      sampleRate = buffer.readUInt32LE(offset + 12);
+      bits = buffer.readUInt16LE(offset + 22);
+    } else if (id === 'data') {
+      dataBytes = Math.min(size, buffer.length - offset - 8);
+      break;
+    }
+    offset += 8 + size + (size % 2);
+  }
+  const bytesPerSecond = sampleRate * channels * (bits / 8);
+  return Math.round((dataBytes / Math.max(1, bytesPerSecond)) * 1000);
+}
+
+function runPiper({ bin, model, text, wav, timeoutMs = 120_000 }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      bin,
+      ['--model', model, '--output_file', wav, '--length-scale', '1.0', '--sentence-silence', '0.25'],
+      { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true },
+    );
+    let stderr = '';
+    child.stderr.on('data', (chunk) => {
+      stderr = (stderr + String(chunk)).slice(-4000);
+    });
+    child.on('error', reject);
+    const timer = setTimeout(() => {
+      try { child.kill('SIGKILL'); } catch { /* already gone */ }
+      reject(new Error('Русский голос: превышено время синтеза'));
+    }, timeoutMs);
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new Error(`Русский голос завершился с кодом ${code}: ${stderr.split('\n').slice(-2).join(' ')}`));
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(text, 'utf8');
+  });
+}
+
+/**
+ * Local Russian neural voice (Piper, ru_RU-irina-medium). The model runs on
+ * CPU and does not call an external API. The resulting Opus/OGG can be played
+ * in the admin preview and attached to Telegram voice messages.
+ */
+export async function synthesizeRussianVoice({ id, text, dir }) {
+  const spoken = russianSpeechText(text);
+  if (!spoken) return { audioUrl: '', durationMs: 0, error: 'Нет текста для озвучки' };
+  const ttsRoot = String(process.env.SMM_TTS_DIR || '').trim() || path.join(config.dataDir, 'tts');
+  const bin = String(process.env.SMM_TTS_BIN || '').trim() || path.join(ttsRoot, 'venv', 'bin', 'piper');
+  const model = String(process.env.SMM_TTS_MODEL || '').trim() || path.join(ttsRoot, 'voices', 'ru_RU-irina-medium.onnx');
+  if (!existsSync(bin) || !existsSync(model)) {
+    return { audioUrl: '', durationMs: 0, error: 'Русский голос Piper не установлен на сервере' };
+  }
+  const wav = path.join(dir, `${id}.voice.wav`);
+  const ogg = path.join(dir, `${id}.ogg`);
+  try {
+    await runPiper({ bin, model, text: spoken, wav });
+    const durationMs = await readWavDurationMs(wav);
+    if (!durationMs) throw new Error('Русский голос вернул пустое аудио');
+    await runFfmpeg(['-y', '-i', wav, '-vn', '-c:a', 'libopus', '-b:a', '64k', '-application', 'audio', '-ar', '48000', '-ac', '1', ogg]);
+    const stat = await fs.stat(ogg);
+    if (stat.size < 1000) throw new Error('Русский голос вернул слишком короткое аудио');
+    await fs.rm(wav, { force: true });
+    return { audioUrl: `/media/smm/${id}.ogg`, durationMs, error: '' };
+  } catch (error) {
+    await Promise.all([fs.rm(wav, { force: true }), fs.rm(ogg, { force: true })]);
+    return { audioUrl: '', durationMs: 0, error: String(error.message || error) };
+  }
+}
+
+async function renderVideo({ headline, text, id, audioPath = '', audioDurationMs = 0 }) {
   const files = await renderVideoSlides({ headline, text, id });
   const dir = path.join(config.mediaDir, 'smm');
   const out = path.join(dir, `${id}.mp4`);
   // Slide 2 is the most useful poster frame for HTML5 players.
   await fs.copyFile(files[1], path.join(dir, `${id}.jpg`));
+  const hasAudio = Boolean(audioPath && existsSync(audioPath));
+  const totalSec = hasAudio ? Math.max(7, audioDurationMs / 1000 + 0.45) : 6.95;
+  const fade = 0.4;
+  const pad = (2 * fade) / 3;
+  const d1 = totalSec * 0.24 + pad;
+  const d2 = totalSec * 0.52 + pad;
+  const d3 = totalSec * 0.24 + pad;
+  const off1 = d1 - fade;
+  const off2 = d1 + d2 - 2 * fade;
+  const seconds = (value) => Number(value.toFixed(3)).toString();
   const filter = [
     '[0:v]fps=30,format=yuv420p,setsar=1[v0]',
     '[1:v]fps=30,format=yuv420p,setsar=1[v1]',
     '[2:v]fps=30,format=yuv420p,setsar=1[v2]',
-    '[v0][v1]xfade=transition=fade:duration=0.4:offset=2.0[x1]',
-    '[x1][v2]xfade=transition=fade:duration=0.4:offset=4.25,format=yuv420p[v]',
+    `[v0][v1]xfade=transition=fade:duration=${fade}:offset=${seconds(off1)}[x1]`,
+    `[x1][v2]xfade=transition=fade:duration=${fade}:offset=${seconds(off2)},format=yuv420p[v]`,
   ].join(';');
+  const args = [
+    '-y',
+    '-loop', '1', '-t', seconds(d1), '-i', files[0],
+    '-loop', '1', '-t', seconds(d2), '-i', files[1],
+    '-loop', '1', '-t', seconds(d3), '-i', files[2],
+  ];
+  if (hasAudio) args.push('-i', audioPath);
+  args.push(
+    '-filter_complex', filter,
+    '-map', '[v]',
+  );
+  if (hasAudio) args.push('-map', '3:a', '-c:a', 'aac', '-b:a', '96k', '-ac', '1', '-ar', '48000');
+  else args.push('-an');
+  args.push(
+    '-t', seconds(totalSec),
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24',
+    '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-r', '30', out,
+  );
   try {
-    await runFfmpeg([
-      '-y',
-      '-loop', '1', '-t', '2.4', '-i', files[0],
-      '-loop', '1', '-t', '2.65', '-i', files[1],
-      '-loop', '1', '-t', '2.7', '-i', files[2],
-      '-filter_complex', filter,
-      '-map', '[v]', '-t', '6.95',
-      '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24',
-      '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-r', '30', out,
-    ]);
+    await runFfmpeg(args, Math.min(240_000, Math.max(120_000, audioDurationMs + 120_000)));
   } finally {
     await Promise.all(files.map((file) => fs.rm(file, { force: true })));
   }
@@ -506,8 +627,16 @@ export async function generateSmmAgentContent({ id, brief, format = 'image' }) {
   const type = format === 'video' ? 'video' : 'image';
   const dir = path.join(config.mediaDir, 'smm');
   await fs.mkdir(dir, { recursive: true });
+  const voice = await synthesizeRussianVoice({ id, text: plan.text, dir });
+  if (voice.error) console.warn(`[smm-agent] voiceover unavailable: ${voice.error}`);
   let file;
-  if (type === 'video') file = await renderVideo({ headline: plan.headline, text: plan.main, id });
+  if (type === 'video') file = await renderVideo({
+    headline: plan.headline,
+    text: plan.main,
+    id,
+    audioPath: voice.audioUrl ? path.join(dir, `${id}.ogg`) : '',
+    audioDurationMs: voice.durationMs,
+  });
   else file = await renderImage({ headline: plan.headline, subline: plan.subline, tag: plan.tag, id });
   const name = path.basename(file);
   return {
@@ -515,6 +644,54 @@ export async function generateSmmAgentContent({ id, brief, format = 'image' }) {
     format: type,
     mediaUrl: `/media/smm/${name}`,
     posterUrl: type === 'video' ? `/media/smm/${id}.jpg` : '',
-    engine: 'local-template-v1',
+    audioUrl: voice.audioUrl,
+    audioDurationMs: voice.durationMs,
+    audioError: voice.error || '',
+    engine: 'local-template-v2-voice',
   };
+}
+
+function headlineFromEditedText(value) {
+  const lines = String(value || '').split('\n').map((line) => line.trim()).filter(Boolean);
+  let line = lines.find((item) => !/^PARAHUB\s+—\s+живые видео-знакомства/iu.test(item)) || lines[0] || 'Живые видео-знакомства';
+  line = line.replace(/^[—–-]\s*/u, '').replace(/[.!?…]+$/u, '').trim();
+  if (line.length > 54) {
+    let short = '';
+    for (const word of line.split(/\s+/)) {
+      if ((short ? `${short} ${word}` : word).length > 46) break;
+      short = short ? `${short} ${word}` : word;
+    }
+    line = short || line.slice(0, 46);
+  }
+  return line || 'Живые видео-знакомства';
+}
+
+/**
+ * Called only when the owner edits an agent draft before approval. Re-renders
+ * the card/video and the Russian narration from the final approved text so
+ * the voice never reads outdated copy.
+ */
+export async function reviseSmmAgentMedia({ id, text, format }) {
+  const dir = path.join(config.mediaDir, 'smm');
+  await fs.mkdir(dir, { recursive: true });
+  const clean = String(text || '').trim();
+  const voice = await synthesizeRussianVoice({ id, text: clean, dir });
+  const headline = headlineFromEditedText(clean);
+  if (format === 'video') {
+    await renderVideo({
+      headline,
+      text: clean,
+      id,
+      audioPath: voice.audioUrl ? path.join(dir, `${id}.ogg`) : '',
+      audioDurationMs: voice.durationMs,
+    });
+  } else {
+    await renderImage({
+      headline,
+      subline: 'Живые видео-знакомства — 10 секунд с камеры',
+      tag: 'PARAHUB',
+      id,
+    });
+  }
+  return { ...voice, audioError: voice.error || '' };
 }

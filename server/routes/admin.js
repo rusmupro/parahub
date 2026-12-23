@@ -36,7 +36,14 @@ import {
   listPasskeys,
   removePasskey,
 } from '../webauthn.js';
-import { smmConnections, listSmmPosts, saveSmmDraft, publishSmmPost } from '../smm.js';
+import {
+  smmConnections,
+  listSmmPosts,
+  saveSmmDraft,
+  publishSmmPost,
+  createSmmAgentPost,
+  approveSmmAgentPost,
+} from '../smm.js';
 
 function botUsername() {
   return process.env.TELEGRAM_BOT_USERNAME || 'parahub_app';
@@ -262,6 +269,25 @@ export function registerAdminRoutes(router) {
     sendJson(res, 201, { post });
   });
 
+  router.post('/api/admin/smm/agent/generate', async ({ req, res, user }) => {
+    const { admin } = requireAdminUnlocked(req, user);
+    rateLimit(`admin-smm-agent:${admin.id}`, { limit: 20, windowMs: 10 * 60_000 });
+    const body = await readJson(req);
+    const post = await createSmmAgentPost({
+      brief: body.brief,
+      format: body.format,
+      adminId: admin.id,
+    });
+    sendJson(res, 201, { post });
+  });
+
+  router.post('/api/admin/smm/agent/approve', async ({ req, res, user }) => {
+    const { admin } = requireAdminUnlocked(req, user);
+    const body = await readJson(req);
+    const post = approveSmmAgentPost({ id: body.id, text: body.text, adminId: admin.id });
+    sendJson(res, 200, { post });
+  });
+
   router.post('/api/admin/smm/publish', async ({ req, res, user }) => {
     const { admin } = requireAdminUnlocked(req, user);
     rateLimit(`admin-smm:${admin.id}`, { limit: 30, windowMs: 10 * 60_000 });
@@ -271,6 +297,7 @@ export function registerAdminRoutes(router) {
       networks: Array.isArray(body.networks) ? body.networks : [],
       mediaUrl: body.mediaUrl,
       adminId: admin.id,
+      postId: body.postId || '',
     });
     sendJson(res, 200, { post });
   });

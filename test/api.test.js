@@ -926,6 +926,74 @@ async function main() {
       JSON.stringify([smmNoNetworks.status, smmNotConfiguredVk.status, smmTooLong.status, smmEmpty.status, smmBadMedia.status]),
     );
 
+    const smmAgentDenied = await bob.post('/api/admin/smm/agent/generate', {
+      brief: 'Напиши пост про PARAHUB',
+      format: 'image',
+    });
+    const smmAgentEmpty = await alice.post('/api/admin/smm/agent/generate', { brief: ' ', format: 'image' });
+    const smmAgentGenerated = await alice.post('/api/admin/smm/agent/generate', {
+      brief: 'Напиши пост-анонс: теперь смотреть видеоанкеты можно бесплатно. Сделай бодро и добавь призыв перейти на сайт',
+      format: 'image',
+    });
+    const smmAgentPost = smmAgentGenerated.data.post || {};
+    const smmAgentFile = smmAgentPost.mediaUrl
+      ? path.join(dataDir, 'media', 'smm', path.basename(smmAgentPost.mediaUrl))
+      : '';
+    check(
+      'SMM-агент доступен только владельцу, проверяет бриф и создаёт брендированный черновик с картинкой',
+      smmAgentDenied.status === 403 &&
+        smmAgentEmpty.status === 400 &&
+        smmAgentGenerated.status === 201 &&
+        smmAgentPost.status === 'review' &&
+        smmAgentPost.source === 'agent' &&
+        smmAgentPost.mediaKind === 'image' &&
+        /^\/media\/smm\/[a-f0-9-]+\.jpg$/i.test(smmAgentPost.mediaUrl || '') &&
+        fs.existsSync(smmAgentFile) &&
+        fs.statSync(smmAgentFile).size > 20_000 &&
+        /видеоанкеты можно бесплатно/.test(smmAgentPost.text || '') &&
+        !/Сделай бодро/i.test(smmAgentPost.text || ''),
+      JSON.stringify({ statuses: [smmAgentDenied.status, smmAgentEmpty.status, smmAgentGenerated.status], post: smmAgentPost.mediaUrl }),
+    );
+    if (smmAgentPost.mediaUrl) {
+      const mediaResponse = await fetch(`${BASE}${smmAgentPost.mediaUrl}`);
+      check(
+        'картинка локального SMM-агента отдаётся как публичный JPEG для предпросмотра и Instagram',
+        mediaResponse.status === 200 && /^image\/jpeg/i.test(mediaResponse.headers.get('content-type') || ''),
+        `${mediaResponse.status}/${mediaResponse.headers.get('content-type')}`,
+      );
+    }
+    const smmAgentBlocked = await alice.post('/api/admin/smm/publish', {
+      postId: smmAgentPost.id,
+      networks: ['vk'],
+    });
+    check(
+      'неодобренный черновик агента нельзя отправить в площадки',
+      smmAgentBlocked.status === 400 && /Сначала одобрите/.test(smmAgentBlocked.data.message || ''),
+      JSON.stringify(smmAgentBlocked.data).slice(0, 250),
+    );
+    const smmAgentApprove = await alice.post('/api/admin/smm/agent/approve', {
+      id: smmAgentPost.id,
+      text: `${smmAgentPost.text}\n\nВариант владельца перед публикацией.`,
+    });
+    check(
+      'владелец одобряет отредактированный текст, и только тогда черновик готов к публикации',
+      smmAgentApprove.status === 200 &&
+        smmAgentApprove.data.post?.status === 'approved' &&
+        smmAgentApprove.data.post?.approvedAt > 0 &&
+        /Вариант владельца/.test(smmAgentApprove.data.post?.text || ''),
+      JSON.stringify(smmAgentApprove.data).slice(0, 300),
+    );
+    const smmAgentPublishAfterApprove = await alice.post('/api/admin/smm/publish', {
+      postId: smmAgentPost.id,
+      networks: ['vk'],
+    });
+    check(
+      'одобренный черновик агента проходит шлюз согласования и упирается только в неподключённую площадку',
+      smmAgentPublishAfterApprove.status === 400 &&
+        /ВКонтакте не подключён/.test(smmAgentPublishAfterApprove.data.message || ''),
+      JSON.stringify(smmAgentPublishAfterApprove.data).slice(0, 300),
+    );
+
     const videoCandidate = new Client('video-candidate');
     const videoCandidateReg = await videoCandidate.post('/api/auth/register', registration(15));
     const videoCandidateId = videoCandidateReg.data.user?.id || '';

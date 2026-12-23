@@ -40,6 +40,8 @@ function when(ts) {
 }
 
 const POST_STATUS = {
+  review: 'Ждёт одобрения',
+  approved: 'Одобрено',
   draft: 'Черновик',
   publishing: 'Публикуется',
   published: 'Опубликован',
@@ -91,16 +93,26 @@ function postMarkup(post) {
     .filter((delivery) => delivery.status === 'failed')
     .map((delivery) => `<p class="smm-post__error">${esc(delivery.label)}: ${esc(delivery.error || 'не удалось опубликовать')}</p>`)
     .join('');
+  const agentMedia =
+    post.source === 'agent' && post.mediaUrl
+      ? `<div class="smm-post__media">${
+          post.mediaKind === 'video'
+            ? `<video src="${esc(post.mediaUrl)}" ${post.posterUrl ? `poster="${esc(post.posterUrl)}"` : ''} muted playsinline preload="metadata"></video>`
+            : `<img src="${esc(post.mediaUrl)}" alt="Креатив SMM-агента" loading="lazy" />`
+        }</div>`
+      : '';
   return `
     <article class="smm-post smm-post--${esc(post.status)}">
       <header class="smm-post__top">
         <span class="smm-status smm-status--${esc(post.status)}">${esc(POST_STATUS[post.status] || post.status)}</span>
         <time>${esc(when(post.createdAt))}</time>
       </header>
+      ${post.source === 'agent' ? `<span class="smm-post__agent">${icon('sparkles')} SMM-агент</span>` : ''}
       <p class="smm-post__text">${esc(post.text)}</p>
+      ${agentMedia}
       ${deliveries}
       ${errors}
-      ${post.status === 'draft' ? `<button class="admin-btn admin-btn--small" type="button" data-smm-load="${esc(post.id)}">Открыть черновик</button>` : ''}
+      ${['draft', 'review', 'approved', 'partial', 'failed'].includes(post.status) ? `<button class="admin-btn admin-btn--small" type="button" data-smm-load="${esc(post.id)}">Открыть в редакторе</button>` : ''}
     </article>`;
 }
 
@@ -124,6 +136,7 @@ export async function mountAdminSmm(root) {
     selected: new Set(),
     text: '',
     mediaUrl: '',
+    agent: null,
   };
   const initialDraft = savedDraft();
   state.text = initialDraft.text;
@@ -139,8 +152,35 @@ export async function mountAdminSmm(root) {
         </div>
         <button class="admin-btn admin-btn--small" type="button" data-smm-refresh>${icon('refresh')}Проверить подключения</button>
       </div>
-      <p class="admin-lead">Надиктуйте пост голосом или напишите текст, выберите площадки и опубликуйте. Голосовой ввод работает в Chrome и Edge — включите микрофон по запросу браузера.</p>
+      <p class="admin-lead">Надиктуйте идею агенту или напишите готовый текст сами, выберите площадки и опубликуйте. Агент работает локально: без внешних API и ключей. Голосовой ввод работает в Chrome и Edge — включите микрофон по запросу браузера.</p>
       <div class="smm-networks" data-smm-networks></div>
+      <div class="smm-agent" data-smm-agent>
+        <div class="smm-agent__head">
+          <div>
+            <p class="admin-kicker">идея → текст → картинка или видео → одобрение</p>
+            <h3>${icon('sparkles')}SMM-агент PARAHUB</h3>
+          </div>
+          <span class="smm-agent__badge">локально · бесплатно</span>
+        </div>
+        <p class="smm-agent__lead">Расскажите, какой пост нужен. Агент соберёт текст и нарисует брендированную картинку или короткое вертикальное видео. Ничего не опубликуется, пока вы не нажмёте «Одобрить».</p>
+        <label class="smm-agent__label" for="smm-agent-brief">Что сделать?</label>
+        <textarea id="smm-agent-brief" class="smm-agent__brief" data-agent-brief maxlength="1200" rows="3" placeholder="Например: напиши пост-анонс, что просмотр видеоанкет теперь бесплатный для всех. Сделай бодро и добавь призыв перейти на сайт."></textarea>
+        <div class="smm-agent__briefbar">
+          <button class="smm-voice smm-voice--small" type="button" data-agent-voice ${SpeechRecognition ? '' : 'disabled'}>
+            ${icon('mic')}<span data-agent-voice-label>Сказать голосом</span>
+          </button>
+          <span class="smm-voice-status" data-agent-voice-status>${SpeechRecognition ? 'Нажмите и опишите идею' : 'Голосовой ввод не поддерживается'}</span>
+        </div>
+        <div class="smm-agent__controls">
+          <fieldset class="smm-agent__format">
+            <legend>Формат креатива</legend>
+            <label><input type="radio" name="smm-agent-format" value="image" checked /><span>Изображение</span></label>
+            <label><input type="radio" name="smm-agent-format" value="video" /><span>Видео · 7 сек</span></label>
+          </fieldset>
+          <button class="admin-btn smm-agent__generate" type="button" data-agent-generate>${icon('sparkles')}Собрать пост</button>
+        </div>
+        <p class="smm-agent__status" data-agent-status>Опишите идею словами или голосом.</p>
+      </div>
       <div class="smm-studio">
         <div class="smm-writer">
           <div class="smm-writer__top">
@@ -160,6 +200,18 @@ export async function mountAdminSmm(root) {
             <input id="smm-media-url" type="url" data-smm-media placeholder="https://parahub.ru/img/og-cover.jpg" value="${esc(state.mediaUrl)}" />
             <p>Если оставить поле пустым, Instagram-публикация возьмёт обложку PARAHUB. Для Telegram и ВКонтакте используется текст поста.</p>
           </details>
+          <div class="smm-agent-review" data-smm-agent-review hidden>
+            <div class="smm-agent-review__media" data-smm-agent-media></div>
+            <div class="smm-agent-review__body">
+              <span class="smm-agent-review__eyebrow">Креатив агента</span>
+              <strong data-smm-agent-review-status></strong>
+              <p data-smm-agent-review-note>Текст можно исправить выше. После одобрения нажмите «Опубликовать» — без этого публикация заблокирована.</p>
+              <div class="smm-agent-review__actions">
+                <button class="admin-btn admin-btn--small" type="button" data-smm-agent-approve>${icon('check')}Одобрить</button>
+                <button class="admin-btn admin-btn--small admin-btn--ghost" type="button" data-smm-agent-reset>Сбросить</button>
+              </div>
+            </div>
+          </div>
           <div class="smm-preview" aria-label="Предпросмотр поста">
             <span class="smm-preview__label">Предпросмотр</span>
             <div class="smm-preview__card">
@@ -201,6 +253,18 @@ export async function mountAdminSmm(root) {
   const resultEl = root.querySelector('[data-smm-result]');
   const historyEl = root.querySelector('[data-smm-history]');
   const refreshButton = root.querySelector('[data-smm-refresh]');
+  const briefInput = root.querySelector('[data-agent-brief]');
+  const agentVoiceButton = root.querySelector('[data-agent-voice]');
+  const agentVoiceLabel = root.querySelector('[data-agent-voice-label]');
+  const agentVoiceStatus = root.querySelector('[data-agent-voice-status]');
+  const agentGenerateButton = root.querySelector('[data-agent-generate]');
+  const agentStatusEl = root.querySelector('[data-agent-status]');
+  const agentReviewEl = root.querySelector('[data-smm-agent-review]');
+  const agentMediaEl = root.querySelector('[data-smm-agent-media]');
+  const agentReviewStatus = root.querySelector('[data-smm-agent-review-status]');
+  const agentReviewNote = root.querySelector('[data-smm-agent-review-note]');
+  const agentApproveButton = root.querySelector('[data-smm-agent-approve]');
+  const agentResetButton = root.querySelector('[data-smm-agent-reset]');
 
   function selectedConnections() {
     return state.connections.filter((item) => state.selected.has(item.id) && item.ready);
@@ -209,22 +273,109 @@ export async function mountAdminSmm(root) {
   function updateComposer() {
     state.text = textarea.value;
     state.mediaUrl = mediaInput.value.trim();
-    rememberDraft(state.text, state.mediaUrl);
+    if (state.agent?.postId) {
+      // Generated drafts must not turn into ordinary localStorage drafts: on
+      // reload they are reopened only from the server with their approval state.
+      try {
+        localStorage.removeItem(DRAFT_KEY);
+      } catch {
+        /* localStorage may be unavailable */
+      }
+    } else {
+      rememberDraft(state.text, state.mediaUrl);
+    }
     const chosen = selectedConnections();
-    const limit = chosen.length ? Math.min(...chosen.map((item) => item.maxText)) : 4096;
+    const agentMedia = state.agent?.postId ? state.agent : null;
+    const limit = agentMedia ? 1024 : chosen.length ? Math.min(...chosen.map((item) => item.maxText)) : 4096;
     counter.textContent = `${state.text.length} / ${limit}`;
     counter.classList.toggle('is-over', state.text.length > limit);
     previewEl.textContent = state.text.trim() || 'Здесь появится текст будущего поста.';
     previewEl.classList.toggle('is-empty', !state.text.trim());
     const over = state.text.length > limit;
-    publishButton.disabled = !chosen.length || !state.text.trim() || over;
+    const needsApproval = Boolean(agentMedia) && !state.agent.approved;
+    const unsupported = agentMedia?.mediaKind
+      ? chosen.find((item) => !Array.isArray(item.media) || !item.media.includes(agentMedia.mediaKind))
+      : null;
+    publishButton.disabled = !chosen.length || !state.text.trim() || over || needsApproval || Boolean(unsupported);
     noteEl.textContent = !state.connections.some((item) => item.ready)
       ? 'Пока нет готовых площадок. Добавьте бота в администраторы канала или подключите API.'
       : !chosen.length
         ? 'Выберите хотя бы одну готовую площадку.'
+        : needsApproval
+          ? 'Сначала прочитайте текст и превью, затем нажмите «Одобрить».'
+          : unsupported
+            ? `${unsupported.label} не принимает ${agentMedia.mediaKind === 'video' ? 'видео' : 'изображения'} из локального агента. Снимите эту площадку или выберите другой формат.`
         : over
-          ? `Текст длиннее лимита ${chosen.find((item) => item.maxText === limit)?.label || ''} — сократите его.`
-          : `Будет опубликовано: ${chosen.map((item) => item.label).join(', ')}.`;
+          ? agentMedia
+            ? 'Для креатива с подписью максимум 1024 символа — сократите текст.'
+            : `Текст длиннее лимита ${chosen.find((item) => item.maxText === limit)?.label || ''} — сократите его.`
+          : `${agentMedia ? 'Одобрено. ' : ''}Будет опубликовано: ${chosen.map((item) => item.label).join(', ')}.`;
+  }
+
+  function renderAgentReview() {
+    const agent = state.agent;
+    if (!agent?.postId) {
+      agentReviewEl.hidden = true;
+      agentMediaEl.innerHTML = '';
+      delete agentMediaEl.dataset.key;
+      return;
+    }
+    agentReviewEl.hidden = false;
+    const mediaKey = `${agent.postId}:${agent.mediaUrl}`;
+    if (agentMediaEl.dataset.key !== mediaKey) {
+      agentMediaEl.dataset.key = mediaKey;
+      if (agent.mediaKind === 'video') {
+        agentMediaEl.innerHTML = `<video data-smm-agent-player controls playsinline preload="metadata" src="${esc(agent.mediaUrl)}" ${agent.posterUrl ? `poster="${esc(agent.posterUrl)}"` : ''}></video>`;
+      } else {
+        agentMediaEl.innerHTML = `<img src="${esc(agent.mediaUrl)}" alt="Креатив, созданный SMM-агентом PARAHUB" />`;
+      }
+    }
+    agentReviewEl.classList.toggle('is-approved', Boolean(agent.approved));
+    const retry = ['partial', 'failed'].includes(agent.attempted);
+    agentReviewStatus.textContent = agent.approved
+      ? retry
+        ? 'Одобрено, но не все площадки приняли публикацию'
+        : 'Одобрено — можно публиковать'
+      : 'Ждёт вашего одобрения';
+    agentReviewNote.textContent = agent.approved
+      ? retry
+        ? 'Текст можно исправить и одобрить заново. Для повтора отправьте пост в площадки с ошибкой.'
+        : 'Текст можно исправить выше. Если измените его, понадобится одобрить заново.'
+      : 'Проверьте текст и креатив. После одобрения станет доступна кнопка «Опубликовать».';
+    agentApproveButton.disabled = Boolean(agent.approved);
+    agentApproveButton.innerHTML = `${icon(agent.approved ? 'check' : 'sparkles')}${agent.approved ? 'Одобрено' : 'Одобрить'}`;
+  }
+
+  function loadAgentPost(post) {
+    if (!post || post.source !== 'agent') return false;
+    state.agent = {
+      postId: post.id,
+      approved: ['approved', 'partial', 'failed'].includes(post.status),
+      attempted: ['partial', 'failed'].includes(post.status) ? post.status : '',
+      mediaKind: post.mediaKind || '',
+      mediaUrl: post.mediaUrl || '',
+      posterUrl: post.posterUrl || '',
+      status: post.status,
+    };
+    textarea.value = post.text || '';
+    state.text = textarea.value;
+    mediaInput.value = '';
+    state.mediaUrl = '';
+    renderAgentReview();
+    updateComposer();
+    return true;
+  }
+
+  function leaveAgentPost(clearEditor = true) {
+    state.agent = null;
+    if (clearEditor) {
+      textarea.value = '';
+      mediaInput.value = '';
+      state.text = '';
+      state.mediaUrl = '';
+    }
+    renderAgentReview();
+    updateComposer();
   }
 
   function renderConnections() {
@@ -279,6 +430,14 @@ export async function mountAdminSmm(root) {
       button.addEventListener('click', () => {
         const post = state.posts.find((item) => item.id === button.dataset.smmLoad);
         if (!post) return;
+        if (post.source === 'agent') {
+          loadAgentPost(post);
+          toast(post.approvedAt ? 'Пост агента открыт в редакторе' : 'Пост агента ждёт вашего одобрения');
+          root.querySelector('.smm-writer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+        state.agent = null;
+        renderAgentReview();
         textarea.value = post.text;
         mediaInput.value = post.mediaUrl || '';
         updateComposer();
@@ -334,42 +493,86 @@ export async function mountAdminSmm(root) {
     }
   }
 
+  function upsertPost(post) {
+    const index = state.posts.findIndex((item) => item.id === post.id);
+    if (index >= 0) state.posts[index] = post;
+    else state.posts.unshift(post);
+  }
+
+  let voiceTarget = 'post';
+  function voiceControls(target) {
+    if (target === 'brief') {
+      return {
+        input: briefInput,
+        button: agentVoiceButton,
+        label: agentVoiceLabel,
+        status: agentVoiceStatus,
+        idleLabel: 'Сказать голосом',
+        idleStatus: 'Нажмите и опишите идею',
+      };
+    }
+    return {
+      input: textarea,
+      button: voiceButton,
+      label: voiceLabel,
+      status: voiceStatus,
+      idleLabel: 'Начать голосовой ввод',
+      idleStatus: 'Нажмите и говорите',
+    };
+  }
+
+  function resetVoiceButton(target) {
+    const controls = voiceControls(target);
+    controls.button.classList.remove('is-listening');
+    controls.button.setAttribute('aria-pressed', 'false');
+    controls.label.textContent = controls.idleLabel;
+    controls.status.textContent = controls.idleStatus;
+  }
+
   function stopVoice() {
     listening = false;
-    if (recognition) {
+    const current = recognition;
+    recognition = null;
+    if (current) {
+      current.onresult = null;
+      current.onerror = null;
+      current.onend = null;
       try {
-        recognition.stop();
+        current.stop();
       } catch {
         /* already stopped */
       }
     }
-    voiceButton.classList.remove('is-listening');
-    voiceButton.setAttribute('aria-pressed', 'false');
-    voiceLabel.textContent = 'Начать голосовой ввод';
-    voiceStatus.textContent = 'Нажмите и говорите';
+    resetVoiceButton('post');
+    resetVoiceButton('brief');
   }
 
-  function startVoice() {
+  function startVoice(target = 'post') {
     if (!SpeechRecognition) {
       toast('Голосовой ввод доступен в Chrome и Edge', 'error', 3600);
       return;
     }
     if (listening) {
+      const same = voiceTarget === target;
       stopVoice();
-      return;
+      if (same) return;
     }
+    const controls = voiceControls(target);
     try {
-      recognition = new SpeechRecognition();
-      recognition.lang = 'ru-RU';
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      voiceBase = textarea.value.trim();
+      const rec = new SpeechRecognition();
+      recognition = rec;
+      voiceTarget = target;
+      rec.lang = 'ru-RU';
+      rec.continuous = true;
+      rec.interimResults = true;
+      voiceBase = controls.input.value.trim();
       listening = true;
-      voiceButton.classList.add('is-listening');
-      voiceButton.setAttribute('aria-pressed', 'true');
-      voiceLabel.textContent = 'Остановить запись';
-      voiceStatus.textContent = 'Слушаю… говорите';
-      recognition.onresult = (event) => {
+      let hadError = false;
+      controls.button.classList.add('is-listening');
+      controls.button.setAttribute('aria-pressed', 'true');
+      controls.label.textContent = 'Остановить запись';
+      controls.status.textContent = target === 'brief' ? 'Слушаю… опишите идею' : 'Слушаю… говорите';
+      rec.onresult = (event) => {
         let interim = '';
         let finalPart = '';
         for (let index = event.resultIndex; index < event.results.length; index += 1) {
@@ -378,11 +581,11 @@ export async function mountAdminSmm(root) {
           else interim += phrase;
         }
         if (finalPart.trim()) voiceBase = [voiceBase.trim(), finalPart.trim()].filter(Boolean).join(' ');
-        textarea.value = [voiceBase.trim(), interim.trim()].filter(Boolean).join(' ');
-        updateComposer();
-        voiceStatus.textContent = interim ? 'Слушаю…' : 'Записываю…';
+        controls.input.value = [voiceBase.trim(), interim.trim()].filter(Boolean).join(' ');
+        if (target === 'post') updateComposer();
+        controls.status.textContent = interim ? 'Слушаю…' : 'Записываю…';
       };
-      recognition.onerror = (event) => {
+      rec.onerror = (event) => {
         const code = event.error || '';
         const message =
           code === 'not-allowed' || code === 'service-not-allowed'
@@ -392,33 +595,133 @@ export async function mountAdminSmm(root) {
               : code === 'network'
                 ? 'Распознавание речи недоступно — проверьте сеть'
                 : 'Не удалось распознать речь';
-        voiceStatus.textContent = message;
+        hadError = true;
+        controls.status.textContent = message;
         toast(message, 'error', 3600);
       };
-      recognition.onend = () => {
+      rec.onend = () => {
+        if (recognition !== rec) return;
         const wasListening = listening;
         listening = false;
         recognition = null;
-        voiceButton.classList.remove('is-listening');
-        voiceButton.setAttribute('aria-pressed', 'false');
-        voiceLabel.textContent = 'Начать голосовой ввод';
-        if (wasListening) voiceStatus.textContent = 'Нажмите и говорите';
+        controls.button.classList.remove('is-listening');
+        controls.button.setAttribute('aria-pressed', 'false');
+        controls.label.textContent = controls.idleLabel;
+        if (wasListening && !hadError) controls.status.textContent = controls.idleStatus;
       };
-      recognition.start();
+      rec.start();
     } catch {
       listening = false;
-      voiceButton.classList.remove('is-listening');
-      voiceStatus.textContent = 'Не удалось запустить распознавание';
+      recognition = null;
+      resetVoiceButton(target);
+      controls.status.textContent = 'Не удалось запустить распознавание';
     }
   }
 
-  textarea.addEventListener('input', updateComposer);
+  textarea.addEventListener('input', () => {
+    if (state.agent?.postId && state.agent.approved) {
+      state.agent.approved = false;
+      state.agent.attempted = '';
+      renderAgentReview();
+    }
+    updateComposer();
+  });
   mediaInput.addEventListener('input', updateComposer);
-  voiceButton.addEventListener('click', startVoice);
+  voiceButton.addEventListener('click', () => startVoice('post'));
+  agentVoiceButton.addEventListener('click', () => startVoice('brief'));
   refreshButton.addEventListener('click', () => load(true));
+
+  agentGenerateButton.addEventListener('click', async () => {
+    const brief = briefInput.value.trim();
+    if (brief.length < 3) {
+      toast('Опишите идею поста хотя бы в двух словах', 'error');
+      briefInput.focus();
+      return;
+    }
+    const format = root.querySelector('input[name="smm-agent-format"]:checked')?.value === 'video' ? 'video' : 'image';
+    agentGenerateButton.disabled = true;
+    agentGenerateButton.innerHTML = `${icon('refresh')}${format === 'video' ? 'Собираю видео…' : 'Рисую…'}`;
+    agentStatusEl.textContent =
+      format === 'video'
+        ? 'Собираю текст и три слайда для короткого видео. Это займёт несколько секунд.'
+        : 'Собираю текст и рисую брендированную картинку…';
+    try {
+      const data = await api.post('/api/admin/smm/agent/generate', { brief, format });
+      if (!alive) return;
+      const post = data.post;
+      upsertPost(post);
+      stopVoice();
+      mediaInput.value = '';
+      state.mediaUrl = '';
+      loadAgentPost(post);
+      const compatible = state.connections.filter((item) => item.ready && (item.media || []).includes(post.mediaKind));
+      const compatibleIds = new Set(compatible.map((item) => item.id));
+      state.selected = new Set([...state.selected].filter((id) => compatibleIds.has(id)));
+      if (!state.selected.size) state.selected = new Set(compatibleIds);
+      syncSelection();
+      renderPosts();
+      agentStatusEl.textContent =
+        format === 'video'
+          ? 'Видео готово. Проверьте превью и текст, затем нажмите «Одобрить».'
+          : 'Изображение готово. Проверьте превью и текст, затем нажмите «Одобрить».';
+      toast('Черновик агента готов — проверьте и одобрите', 'ok', 3600);
+      root.querySelector('.smm-writer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (error) {
+      if (!alive) return;
+      agentStatusEl.textContent = `Не получилось: ${error.message || 'ошибка генерации'}`;
+      toast(error.message || 'Агент не смог собрать пост', 'error', 4200);
+    } finally {
+      if (alive) {
+        agentGenerateButton.disabled = false;
+        agentGenerateButton.innerHTML = `${icon('sparkles')}Собрать пост`;
+      }
+    }
+  });
+
+  agentApproveButton.addEventListener('click', async () => {
+    if (!state.agent?.postId) return;
+    if (!textarea.value.trim()) {
+      toast('Текст поста пуст — добавьте текст перед одобрением', 'error');
+      textarea.focus();
+      return;
+    }
+    agentApproveButton.disabled = true;
+    agentApproveButton.innerHTML = `${icon('refresh')}Одобряю…`;
+    try {
+      const data = await api.post('/api/admin/smm/agent/approve', {
+        id: state.agent.postId,
+        text: textarea.value,
+      });
+      if (!alive) return;
+      upsertPost(data.post);
+      state.agent.approved = true;
+      state.agent.attempted = '';
+      state.agent.status = 'approved';
+      agentStatusEl.textContent = 'Одобрено. Выберите площадки и нажмите «Опубликовать» — только сейчас публикация станет доступна.';
+      renderAgentReview();
+      renderPosts();
+      updateComposer();
+      toast('Одобрено — теперь можно публиковать', 'ok', 3000);
+    } catch (error) {
+      if (!alive) return;
+      toast(error.message || 'Не удалось одобрить пост', 'error', 4200);
+      renderAgentReview();
+    }
+  });
+
+  agentResetButton.addEventListener('click', () => {
+    if (!state.agent?.postId) return;
+    stopVoice();
+    leaveAgentPost(true);
+    agentStatusEl.textContent = 'Редактор очищен. Опишите новую идею или напишите текст вручную.';
+  });
 
   root.querySelector('[data-smm-draft]').addEventListener('click', async (event) => {
     const button = event.currentTarget;
+    if (state.agent?.postId) {
+      toast('Этот пост уже сохранён агентом — проверьте его и нажмите «Одобрить»');
+      return;
+    }
     if (!textarea.value.trim()) {
       toast('Сначала надиктуйте или напишите текст поста', 'error');
       textarea.focus();
@@ -443,22 +746,25 @@ export async function mountAdminSmm(root) {
 
   publishButton.addEventListener('click', async () => {
     const chosen = selectedConnections();
-    if (!chosen.length || !textarea.value.trim()) {
+    if (!chosen.length || !textarea.value.trim() || (state.agent?.postId && !state.agent.approved)) {
       updateComposer();
       return;
     }
+    const agentPostId = state.agent?.postId || '';
+    const payload = {
+      text: textarea.value,
+      networks: chosen.map((item) => item.id),
+      mediaUrl: agentPostId ? '' : mediaInput.value,
+    };
+    if (agentPostId) payload.postId = agentPostId;
     publishButton.disabled = true;
     publishButton.innerHTML = `${icon('refresh')}Публикую…`;
     resultEl.innerHTML = '';
     try {
-      const data = await api.post('/api/admin/smm/publish', {
-        text: textarea.value,
-        networks: chosen.map((item) => item.id),
-        mediaUrl: mediaInput.value,
-      });
+      const data = await api.post('/api/admin/smm/publish', payload);
       if (!alive) return;
       const post = data.post;
-      state.posts.unshift(post);
+      upsertPost(post);
       renderPosts();
       renderResult(post);
       if (post.status === 'published') {
@@ -466,11 +772,19 @@ export async function mountAdminSmm(root) {
         mediaInput.value = '';
         state.text = '';
         state.mediaUrl = '';
+        state.agent = null;
+        renderAgentReview();
+        agentStatusEl.textContent = 'Готово — пост опубликован. Можно описать следующую идею.';
         rememberDraft('', '');
         toast('Пост опубликован', 'ok', 3400);
       } else {
         const failed = new Set(post.deliveries.filter((item) => item.status === 'failed').map((item) => item.network));
         state.selected = new Set([...state.selected].filter((id) => failed.has(id)));
+        if (agentPostId && state.agent) {
+          state.agent.approved = true;
+          state.agent.attempted = post.status;
+          renderAgentReview();
+        }
         syncSelection();
         toast(post.status === 'partial' ? 'Пост опубликован не на всех площадках' : 'Не удалось опубликовать', 'error', 4200);
       }

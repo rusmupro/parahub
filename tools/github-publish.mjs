@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const API = 'https://api.github.com';
@@ -208,11 +209,39 @@ if (!baseSha) {
 const files = collectFiles();
 console.log(`Preparing ${files.length} files (${(files.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024).toFixed(1)} MB) for ${owner}/${repo}`);
 
-const blobs = await mapLimit(files, 5, async (file) => {
-  const content = fs.readFileSync(file.full).toString('base64');
+// Reuse unchanged blobs from the current remote tree. Re-uploading every file
+// on each release wastes GitHub write quota and can hit secondary rate limits.
+const remoteBlobs = new Map();
+if (baseSha) {
+  try {
+    const remoteTree = await api('GET', `/repos/${owner}/${repo}/git/trees/${baseSha}?recursive=1`);
+    for (const entry of remoteTree.tree || []) {
+      if (entry.type === 'blob') remoteBlobs.set(entry.path, entry.sha);
+    }
+  } catch (error) {
+    console.warn(`Could not read current remote tree, uploading all files: ${error.message}`);
+  }
+}
+
+function gitBlobSha(bytes) {
+  return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+}
+
+let reusedBlobs = 0;
+let uploadedBlobs = 0;
+const blobs = await mapLimit(files, 2, async (file) => {
+  const bytes = fs.readFileSync(file.full);
+  const existing = remoteBlobs.get(file.rel);
+  if (existing && existing === gitBlobSha(bytes)) {
+    reusedBlobs += 1;
+    return { path: file.rel, mode: '100644', type: 'blob', sha: existing };
+  }
+  const content = bytes.toString('base64');
   const blob = await api('POST', `/repos/${owner}/${repo}/git/blobs`, { content, encoding: 'base64' });
+  uploadedBlobs += 1;
   return { path: file.rel, mode: '100644', type: 'blob', sha: blob.sha };
 });
+console.log(`Blobs: uploaded ${uploadedBlobs}, reused ${reusedBlobs} unchanged`);
 
 const tree = await api('POST', `/repos/${owner}/${repo}/git/trees`, { tree: blobs });
 const message = option('--message') || `Release ${version}`;

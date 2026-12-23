@@ -19,6 +19,7 @@ Source footage: Coverr (free for commercial use, no attribution required).
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
@@ -109,7 +110,7 @@ def build(slug: str, clip: dict, spec: dict, ffmpeg: str) -> None:
     print(f"  ok {slug}: {clip['title'][:44]} ({out.stat().st_size // 1024} KB)")
 
 
-def write_credits(used: list[tuple[str, dict]]) -> None:
+def write_credits(used: list[tuple[str, dict]], credits: Path = CREDITS) -> None:
     lines = [
         "# Stock footage credits",
         "",
@@ -122,12 +123,18 @@ def write_credits(used: list[tuple[str, dict]]) -> None:
     ]
     for slug, clip in used:
         lines.append(f"| {slug} | {clip['title']} | https://coverr.co/videos/{clip.get('id', '')} |")
-    CREDITS.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    credits.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--selection", default=str(SELECTION))
+    parser.add_argument("--credits", default=str(CREDITS))
+    args = parser.parse_args()
     clips = json.loads(CANDIDATES.read_text(encoding="utf-8"))
-    selection = json.loads(SELECTION.read_text(encoding="utf-8"))
+    selection_path = Path(args.selection)
+    credits_path = Path(args.credits)
+    selection = json.loads(selection_path.read_text(encoding="utf-8"))
     ffmpeg = ffmpeg_bin()
 
     used: list[tuple[str, dict]] = []
@@ -137,8 +144,8 @@ def main() -> None:
         build(slug, clip, spec, ffmpeg)
         used.append((slug, clip))
 
-    write_credits(used)
-    print(f"done · credits → {CREDITS.relative_to(ROOT)}")
+    write_credits(used, credits_path)
+    print(f"done · credits → {credits_path}")
 
 
 if __name__ == "__main__":

@@ -5181,6 +5181,22 @@ html.is-telegram .tabbar {
   height: 11px;
 }
 
+.demo-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 850;
+  line-height: 1.1;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
 .shared-chip {
   display: inline-flex;
   align-items: center;

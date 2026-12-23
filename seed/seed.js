@@ -2,7 +2,7 @@
 /**
  * PARAHUB demo data.
  *
- * Creates 14 participant profiles with generated videos/posters, two demo
+ * Creates 38 participant profiles with licensed-stock videos/posters, two demo
  * accounts (free + premium), likes, views and a couple of live conversations.
  *
  *   node seed/seed.js            # reset demo data and reseed
@@ -14,6 +14,7 @@ import path from 'node:path';
 import { db, uid, now, withTx } from '../server/db.js';
 import { hashPassword } from '../server/auth.js';
 import { config } from '../config.js';
+import { EXTRA_PROFILES } from './extra-demo-profiles.js';
 
 const DEMO_PASSWORD = 'parahub123';
 const HOUR = 3_600_000;
@@ -186,7 +187,7 @@ function main() {
   const startedAt = now();
   const missing = [];
 
-  for (const profile of [...PROFILES, ...DEMO_ACCOUNTS]) {
+  for (const profile of [...PROFILES, ...EXTRA_PROFILES, ...DEMO_ACCOUNTS]) {
     const { videoPath, posterPath } = videoFiles(profile.slug);
     if (!fs.existsSync(videoPath) || !fs.existsSync(posterPath)) missing.push(profile.slug);
   }
@@ -201,10 +202,14 @@ function main() {
     db.prepare('DELETE FROM users WHERE is_demo = 1').run();
 
     const people = [];
-    for (const [index, profile] of PROFILES.entries()) {
+    const allProfiles = [...PROFILES, ...EXTRA_PROFILES];
+    for (const [index, profile] of allProfiles.entries()) {
       const id = `u_${profile.slug}`;
-      const createdAt = startedAt - (3 + index * 4 + Math.floor(random() * 5)) * DAY;
-      insertUser({ id, email: `${profile.slug}@parahub.app`, ...profile, refCode: profile.slug.toUpperCase(), createdAt });
+      const createdAt = index < PROFILES.length
+        ? startedAt - (3 + index * 4 + Math.floor(random() * 5)) * DAY
+        : startedAt - (0.05 + (index - PROFILES.length) * 0.06 + random() * 0.03) * DAY;
+      const email = index < PROFILES.length ? `${profile.slug}@parahub.app` : `${profile.slug}@demo.parahub.app`;
+      insertUser({ id, email, ...profile, refCode: profile.slug.toUpperCase(), createdAt });
       insertVideo(id, profile.slug, profile.bio, createdAt + HOUR);
       people.push({ ...profile, id });
     }

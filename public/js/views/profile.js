@@ -770,7 +770,7 @@ export async function renderUser(root, id) {
         </div>
         <div class="profile-hero" style="padding-top:0">
           ${avatar(user, { size: 72 })}
-          <h2>${esc(user.name)}, ${esc(user.age)}${video?.moderationStatus === 'approved' ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}</h2>
+          <h2>${esc(user.name)}, ${esc(user.age)}${user.isDemo ? ` <span class="demo-badge" title="Демонстрационная анкета: лицензированное стоковое видео, не реальный пользователь">Демо-анкета</span>` : video?.moderationStatus === 'approved' ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}</h2>
           <p>${esc(user.city)} · ${esc(user.job || 'Работа не указана')}${presenceHtml(user, 'profile-presence') ? ` · ${presenceHtml(user, 'profile-presence')}` : ''}</p>
           <div class="chips">${shared.length ? `<span class="shared-chip" title="Общие интересы">${icon('sparkles')} Общие интересы: ${esc(shared.slice(0, 3).join(', '))}</span>` : ''}${(user.interests || []).map((interest) => `<span class="chip">${esc(interest)}</span>`).join('')}</div>
         </div>

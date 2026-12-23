@@ -335,7 +335,12 @@ export async function approveSmmAgentPost({ id, text, adminId }) {
   if (cleanText !== row.text) {
     // Editing changes what the narrator must say: rebuild both the creative
     // and its Russian voice track from the final approved text.
-    const revised = await reviseSmmAgentMedia({ id, text: cleanText, format: media?.kind || 'video' });
+    let revised;
+    try {
+      revised = await reviseSmmAgentMedia({ id, text: cleanText, format: media?.kind || 'video' });
+    } catch (error) {
+      throw badRequest(`Не удалось обновить озвучку и креатив: ${String(error.message || 'ошибка генерации')}`);
+    }
     audioUrl = normalizeAudioUrl(revised.audioUrl || '');
     audioDurationMs = Math.max(0, Math.round(Number(revised.durationMs) || 0));
     audioError = String(revised.error || '').slice(0, 500);

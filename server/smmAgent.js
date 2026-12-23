@@ -389,7 +389,7 @@ function runFfmpeg(args, timeoutMs = 120_000) {
     child.on('error', reject);
     child.on('close', (code) => {
       if (code === 0) resolve();
-      else reject(new Error(`ffmpeg завершился с кодом ${code}: ${stderr.split('\n').slice(-4).join(' ')}`));
+      else reject(new Error(`ffmpeg завершился с кодом ${code}: ${stderr.split('\n').slice(-18).join(' | ')}`));
     });
     const timer = setTimeout(() => {
       try { child.kill('SIGKILL'); } catch { /* already done */ }
@@ -400,7 +400,8 @@ function runFfmpeg(args, timeoutMs = 120_000) {
 }
 
 /**
- * Converts display copy into words Piper will pronounce naturally in Russian.
+ * Converts display copy into words the Russian neural voice should pronounce
+ * naturally.
  * Links and brand names are spelled the way they should sound, not read as
  * Latin characters or a URL.
  */
@@ -468,38 +469,78 @@ function runPiper({ bin, model, text, wav, timeoutMs = 120_000 }) {
   });
 }
 
+function runVoiceProcess({ python, script, args, timeoutMs = 180_000 }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(python, [script, ...args], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => {
+      stderr = (stderr + String(chunk)).slice(-4000);
+    });
+    child.on('error', reject);
+    const timer = setTimeout(() => {
+      try { child.kill('SIGKILL'); } catch { /* already gone */ }
+      reject(new Error('Нейроголос: превышено время синтеза'));
+    }, timeoutMs);
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new Error(`Нейроголос завершился с кодом ${code}: ${stderr.split('\n').slice(-2).join(' ')}`.slice(0, 500)));
+    });
+  });
+}
+
 /**
- * Local Russian neural voice (Piper, ru_RU-irina-medium). The model runs on
- * CPU and does not call an external API. The resulting Opus/OGG can be played
- * in the admin preview and attached to Telegram voice messages.
+ * Natural Russian neural voice (Silero v5_ru, local CPU inference).
+ * Returns Opus/OGG for the preview and Telegram voice messages plus timed
+ * caption phrases used to burn synchronized subtitles into the real-footage
+ * video. No external service is called during synthesis.
  */
 export async function synthesizeRussianVoice({ id, text, dir }) {
   const spoken = russianSpeechText(text);
-  if (!spoken) return { audioUrl: '', durationMs: 0, error: 'Нет текста для озвучки' };
+  if (!spoken) return { audioUrl: '', durationMs: 0, error: 'Нет текста для озвучки', captions: [], engine: '' };
   const ttsRoot = String(process.env.SMM_TTS_DIR || '').trim() || path.join(config.dataDir, 'tts');
-  const bin = String(process.env.SMM_TTS_BIN || '').trim() || path.join(ttsRoot, 'venv', 'bin', 'piper');
-  const model = String(process.env.SMM_TTS_MODEL || '').trim() || path.join(ttsRoot, 'voices', 'ru_RU-irina-medium.onnx');
-  if (!existsSync(bin) || !existsSync(model)) {
-    return { audioUrl: '', durationMs: 0, error: 'Русский голос Piper не установлен на сервере' };
+  const python = String(process.env.SMM_TTS_PYTHON || '').trim() || path.join(ttsRoot, 'venv', 'bin', 'python');
+  const script = path.join(config.root, 'tools', 'ru_voice.py');
+  const speaker = String(process.env.SMM_TTS_SPEAKER || '').trim() || 'eugene';
+  if (!existsSync(python) || !existsSync(script)) {
+    return { audioUrl: '', durationMs: 0, error: 'Русский нейроголос Silero не установлен на сервере', captions: [], engine: '' };
   }
+  const textFile = path.join(dir, `${id}.voice.txt`);
+  const captionsFile = path.join(dir, `${id}.captions.json`);
   const wav = path.join(dir, `${id}.voice.wav`);
   const ogg = path.join(dir, `${id}.ogg`);
   try {
-    await runPiper({ bin, model, text: spoken, wav });
+    await fs.writeFile(textFile, spoken, 'utf8');
+    await runVoiceProcess({
+      python,
+      script,
+      args: ['--text-file', textFile, '--speaker', speaker, '--sample-rate', '48000', '--out-wav', wav, '--out-captions', captionsFile],
+      timeoutMs: 180_000,
+    });
+    const raw = JSON.parse(await fs.readFile(captionsFile, 'utf8'));
+    const captions = Array.isArray(raw)
+      ? raw.map((item) => ({
+          text: String(item.text || '').trim(),
+          offset: Number(item.offset) || 0,
+          duration: Number(item.duration) || 0,
+        })).filter((item) => item.text && Number.isFinite(item.offset) && Number.isFinite(item.duration))
+      : [];
+    if (!captions.length) throw new Error('Нейроголос не вернул тайминги для субтитров');
     const durationMs = await readWavDurationMs(wav);
-    if (!durationMs) throw new Error('Русский голос вернул пустое аудио');
-    await runFfmpeg(['-y', '-i', wav, '-vn', '-c:a', 'libopus', '-b:a', '64k', '-application', 'audio', '-ar', '48000', '-ac', '1', ogg]);
+    if (!durationMs) throw new Error('Нейроголос вернул пустое аудио');
+    await runFfmpeg(['-y', '-i', wav, '-vn', '-c:a', 'libopus', '-b:a', '96k', '-application', 'audio', '-ar', '48000', '-ac', '1', ogg]);
     const stat = await fs.stat(ogg);
-    if (stat.size < 1000) throw new Error('Русский голос вернул слишком короткое аудио');
-    await fs.rm(wav, { force: true });
-    return { audioUrl: `/media/smm/${id}.ogg`, durationMs, error: '' };
+    if (stat.size < 1000) throw new Error('Нейроголос вернул слишком короткое аудио');
+    return { audioUrl: `/media/smm/${id}.ogg`, durationMs, error: '', captions, engine: `silero-v5_ru-${speaker}` };
   } catch (error) {
-    await Promise.all([fs.rm(wav, { force: true }), fs.rm(ogg, { force: true })]);
-    return { audioUrl: '', durationMs: 0, error: String(error.message || error) };
+    await fs.rm(ogg, { force: true });
+    return { audioUrl: '', durationMs: 0, error: String(error.message || error), captions: [], engine: '' };
+  } finally {
+    await Promise.all([fs.rm(textFile, { force: true }), fs.rm(captionsFile, { force: true }), fs.rm(wav, { force: true })]);
   }
 }
 
-async function renderVideo({ headline, text, id, audioPath = '', audioDurationMs = 0 }) {
+async function renderSlideshowVideo({ headline, text, id, audioPath = '', audioDurationMs = 0 }) {
   const files = await renderVideoSlides({ headline, text, id });
   const dir = path.join(config.mediaDir, 'smm');
   const out = path.join(dir, `${id}.mp4`);
@@ -546,6 +587,268 @@ async function renderVideo({ headline, text, id, audioPath = '', audioDurationMs
     await Promise.all(files.map((file) => fs.rm(file, { force: true })));
   }
   return out;
+}
+
+const VIDEO_CLIP_PALETTES = {
+  promo: ['mila', 'mark', 'demo', 'dasha', 'plus', 'sonya', 'lev', 'lera'],
+  news: ['demo', 'mark', 'mila', 'plus', 'dasha', 'sonya', 'lev', 'lera'],
+  tips: ['lera', 'sonya', 'mark', 'mila', 'plus', 'lev', 'demo', 'dasha'],
+  question: ['plus', 'mila', 'sonya', 'lev', 'demo', 'dasha', 'mark', 'lera'],
+};
+
+function shortHash(value) {
+  let hash = 2166136261;
+  for (const char of String(value || '')) {
+    hash ^= char.codePointAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function montageClipPath(name) {
+  for (const candidate of [
+    path.join(config.publicDir, 'landing', 'agent-clips', `${name}.mp4`),
+    path.join(config.mediaDir, 'videos', `${name}.mp4`),
+  ]) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return '';
+}
+
+function chooseMontageClips({ id, intent, totalSec }) {
+  const palette = VIDEO_CLIP_PALETTES[intent] || VIDEO_CLIP_PALETTES.news;
+  const count = Math.min(5, Math.max(3, Math.ceil(totalSec / 4.8)));
+  const start = shortHash(id) % palette.length;
+  const clips = [];
+  for (let index = 0; index < count; index += 1) {
+    const name = palette[(start + index * 3) % palette.length];
+    const file = montageClipPath(name);
+    if (file && !clips.some((clip) => clip.name === name)) clips.push({ name, file });
+  }
+  return clips;
+}
+
+function seconds(value) {
+  return Number(Number(value).toFixed(3)).toString();
+}
+
+function filterPath(value) {
+  return String(value).replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+}
+
+function assTime(secondsValue) {
+  const totalCs = Math.max(0, Math.round(secondsValue * 100));
+  const cs = totalCs % 100;
+  const totalSeconds = Math.floor(totalCs / 100);
+  const secondsPart = totalSeconds % 60;
+  const minutes = Math.floor(totalSeconds / 60) % 60;
+  const hours = Math.floor(totalSeconds / 3600);
+  return `${hours}:${String(minutes).padStart(2, '0')}:${String(secondsParts(secondsPart)).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+function secondsParts(value) {
+  return String(value).padStart(2, '0');
+}
+
+function assEscape(text) {
+  return String(text || '').replace(/[\\{}]/g, '').replace(/\r?\n/g, ' ').trim();
+}
+
+function wrapCoverLines(text, maxChars = 15, maxLines = 3) {
+  const lines = [];
+  let line = '';
+  for (const word of String(text || '').toUpperCase().split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && next.length > maxChars) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines.slice(0, maxLines);
+}
+
+function captionChunks(boundaries, { maxChars = 34, maxWords = 5 } = {}) {
+  const chunks = [];
+  let current = [];
+  const flush = () => {
+    if (current.length) chunks.push(current);
+    current = [];
+  };
+  for (const boundary of boundaries) {
+    const previous = current[current.length - 1];
+    const gap = previous ? boundary.offset - (previous.offset + previous.duration) : 0;
+    const proposedText = [...current, boundary].map((item) => item.text).join(' ');
+    if (current.length && (proposedText.length > maxChars || current.length >= maxWords || gap > 0.48)) flush();
+    current.push(boundary);
+  }
+  flush();
+  return chunks.map((chunk, index) => {
+    const start = Math.max(0, chunk[0].offset - 0.04);
+    const last = chunk[chunk.length - 1];
+    const rawEnd = last.offset + last.duration + 0.22;
+    const nextStart = index + 1 < chunks.length ? chunks[index + 1][0].offset - 0.05 : rawEnd;
+    return { start, end: Math.max(start + 0.35, Math.min(rawEnd, nextStart)), text: chunk.map((item) => item.text).join(' ') };
+  });
+}
+
+/**
+ * Builds one ASS file containing both animated graphic titles and synchronized
+ * bottom captions timed to the Silero sentence narration.
+ */
+async function buildVideoAss({ id, headline, captions, totalSec, dir }) {
+  const lines = [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    'PlayResX: 1080',
+    'PlayResY: 1920',
+    'WrapStyle: 0',
+    'ScaledBorderAndShadow: yes',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    'Style: Caption,Montserrat,64,&H00FFFFFF,&H00FFFFFF,&H18181210,&H28181210,-1,0,0,0,100,100,0,0,3,22,0,2,58,58,248,1',
+    'Style: Headline,Montserrat,94,&H00101010,&H00101010,&H003BD4FF,&H003BD4FF,-1,0,0,0,100,100,0,0,3,24,0,8,0,0,0,1',
+    'Style: Sticker,Montserrat,38,&H00101010,&H00101010,&H00CCD53F,&H00CCD53F,-1,0,0,0,100,100,0,0,3,15,0,9,0,0,0,1',
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+  ];
+  const cover = wrapCoverLines(headline, 15, 3).map(assEscape).join('\\N');
+  if (cover) {
+    const titleEnd = Math.min(Math.max(2.7, totalSec * 0.3), 4.8, totalSec - 0.5);
+    lines.push(
+      `Dialogue: 1,${assTime(0.18)},${assTime(titleEnd)},Headline,,0,0,0,,{\\an8\\pos(540,310)\\fad(240,320)\\fscx86\\fscy86\\t(0,300,\\fscx100\\fscy100)}${cover}`,
+    );
+  }
+  lines.push(
+    `Dialogue: 2,${assTime(0.62)},${assTime(Math.min(totalSec - 0.25, 4.4))},Sticker,,0,0,0,,{\\an9\\pos(1038,244)\\frz-6\\fad(260,300)}100% ЖИВОЕ`,
+  );
+  for (const chunk of captions) {
+    const start = Math.max(0, Number(chunk.offset) || 0);
+    const end = Math.min(totalSec - 0.05, start + (Number(chunk.duration) || 0));
+    lines.push(
+      `Dialogue: 3,${assTime(start)},${assTime(end)},Caption,,0,0,0,,{\\fad(70,60)}${assEscape(chunk.text)}`,
+    );
+  }
+  const file = path.join(dir, `${id}.ass`);
+  await fs.writeFile(file, `${lines.join('\n')}\n`, 'utf8');
+  return file;
+}
+
+/** Transparent brand/gradient overlay placed over the footage. */
+async function renderVideoOverlay(id, dir) {
+  registerFonts();
+  const width = 1080;
+  const height = 1920;
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext('2d');
+  const top = ctx.createLinearGradient(0, 0, 0, 330);
+  top.addColorStop(0, 'rgba(5,11,10,0.84)');
+  top.addColorStop(1, 'rgba(5,11,10,0)');
+  ctx.fillStyle = top;
+  ctx.fillRect(0, 0, width, 330);
+  const bottom = ctx.createLinearGradient(0, 1120, 0, height);
+  bottom.addColorStop(0, 'rgba(5,10,9,0)');
+  bottom.addColorStop(0.48, 'rgba(5,10,9,0.52)');
+  bottom.addColorStop(1, 'rgba(5,10,9,0.95)');
+  ctx.fillStyle = bottom;
+  ctx.fillRect(0, 1120, width, height - 1120);
+  roundRect(ctx, 42, 44, 430, 116, 25, 'rgba(8,15,14,0.62)');
+  await drawBrand(ctx, { x: 66, y: 58, light: true });
+  roundRect(ctx, 870, 58, 150, 68, 20, 'rgba(8,15,14,0.68)');
+  ctx.fillStyle = BRAND.cream;
+  ctx.font = font(28, 800);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('18+', 945, 94);
+  roundRect(ctx, 170, 1772, 740, 78, 39, BRAND.teal, BRAND.ink);
+  ctx.fillStyle = BRAND.ink;
+  ctx.font = font(29, 800);
+  ctx.fillText('СМОТРЕТЬ АНКЕТЫ  →  PARAHUB.RU', 540, 1812);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  const file = path.join(dir, `${id}.overlay.png`);
+  await fs.writeFile(file, canvas.toBuffer('image/png'));
+  return file;
+}
+
+/**
+ * New v3 video: real licensed stock clips, slow camera drift, color grade,
+ * crossfades, animated title graphics, persistent brand/CTA overlay and
+ * phrase-timed captions burned in at the bottom, with the neural voice track.
+ */
+async function renderVideo({ headline, text, id, audioPath = '', audioDurationMs = 0, captions = [], intent = 'news' }) {
+  if (!audioPath || !existsSync(audioPath) || !captions?.length) {
+    return renderSlideshowVideo({ headline, text, id, audioPath, audioDurationMs });
+  }
+  const dir = path.join(config.mediaDir, 'smm');
+  const out = path.join(dir, `${id}.mp4`);
+  const poster = path.join(dir, `${id}.jpg`);
+  const totalSec = Math.max(6.7, audioDurationMs / 1000 + 0.6);
+  const clips = chooseMontageClips({ id, intent, totalSec });
+  if (clips.length < 3) return renderSlideshowVideo({ headline, text, id, audioPath, audioDurationMs });
+  const fade = 0.45;
+  const needed = totalSec + (clips.length - 1) * fade;
+  const durations = clips.map(() => Number((needed / clips.length).toFixed(3)));
+  durations[durations.length - 1] = Number((needed - durations.slice(0, -1).reduce((sum, value) => sum + value, 0)).toFixed(3));
+  const overlayPath = await renderVideoOverlay(id, dir);
+  const assPath = await buildVideoAss({ id, headline, captions, totalSec, dir });
+  const args = ['-y'];
+  for (let index = 0; index < clips.length; index += 1) {
+    const duration = durations[index];
+    const maxStart = Math.max(0, 10 - duration - 0.25);
+    const start = Number((0.15 + ((shortHash(`${id}|${index}|${clips[index].name}`) % 1000) / 1000) * Math.min(2.6, maxStart)).toFixed(2));
+    args.push('-stream_loop', '-1', '-ss', seconds(start), '-t', seconds(duration), '-i', clips[index].file);
+  }
+  const overlayIndex = clips.length;
+  args.push('-loop', '1', '-framerate', '30', '-t', seconds(totalSec), '-i', overlayPath);
+  const audioIndex = overlayIndex + 1;
+  args.push('-i', audioPath);
+  const graph = [];
+  for (let index = 0; index < clips.length; index += 1) {
+    const driftX = 24 + index * 4;
+    const driftY = 16 + index * 3;
+    const speed = 0.32 + index * 0.035;
+    graph.push(
+      `[${index}:v]scale=1200:2134:flags=lanczos,setsar=1,fps=30,` +
+        `crop=w=1080:h=1920:x='(in_w-out_w)/2+${driftX}*sin(t*${speed})':y='(in_h-out_h)/2+${driftY}*cos(t*${(speed - 0.09).toFixed(3)})',` +
+        `eq=contrast=1.07:saturation=1.13:brightness=0.012,unsharp=5:5:0.45,format=yuv420p,` +
+        `trim=duration=${seconds(durations[index])},setpts=PTS-STARTPTS,fps=30,settb=AVTB[v${index}]`,
+    );
+  }
+  let previous = 'v0';
+  let offset = durations[0] - fade;
+  for (let index = 1; index < clips.length; index += 1) {
+    const label = `x${index}`;
+    const transition = index % 2 === 1 ? 'smoothleft' : 'fade';
+    graph.push(`[${previous}][v${index}]xfade=transition=${transition}:duration=${fade}:offset=${seconds(offset)}[${label}]`);
+    previous = label;
+    if (index < clips.length - 1) offset += durations[index] - fade;
+  }
+  graph.push(`[${previous}]format=yuv420p[vcross]`);
+  graph.push(`[${overlayIndex}:v]format=rgba[ov]`);
+  graph.push('[vcross][ov]overlay=0:0:shortest=1[vover]');
+  const fontsDir = filterPath(path.join(config.publicDir, 'fonts'));
+  graph.push(`[vover]ass=filename='${filterPath(assPath)}':fontsdir='${fontsDir}'[vout]`);
+  args.push(
+    '-filter_complex', graph.join(';'),
+    '-map', '[vout]', '-map', `${audioIndex}:a`,
+    '-t', seconds(totalSec),
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '25',
+    '-pix_fmt', 'yuv420p', '-r', '30', '-movflags', '+faststart',
+    '-c:a', 'aac', '-b:a', '128k', '-ac', '1', '-ar', '48000', out,
+  );
+  try {
+    await runFfmpeg(args, 300_000);
+    await runFfmpeg(['-y', '-ss', '1.8', '-i', out, '-frames:v', '1', '-q:v', '2', poster], 60_000);
+    return out;
+  } catch (error) {
+    await Promise.all([fs.rm(out, { force: true }), fs.rm(poster, { force: true })]);
+    throw error;
+  } finally {
+    await Promise.all([fs.rm(overlayPath, { force: true }), fs.rm(assPath, { force: true })]);
+  }
 }
 
 export function localPostPlan(brief) {
@@ -629,6 +932,9 @@ export async function generateSmmAgentContent({ id, brief, format = 'image' }) {
   await fs.mkdir(dir, { recursive: true });
   const voice = await synthesizeRussianVoice({ id, text: plan.text, dir });
   if (voice.error) console.warn(`[smm-agent] voiceover unavailable: ${voice.error}`);
+  if (type === 'video' && !voice.audioUrl) {
+    throw new Error(`Не удалось озвучить видео: ${voice.error || 'нейроголос недоступен'}`);
+  }
   let file;
   if (type === 'video') file = await renderVideo({
     headline: plan.headline,
@@ -636,6 +942,8 @@ export async function generateSmmAgentContent({ id, brief, format = 'image' }) {
     id,
     audioPath: voice.audioUrl ? path.join(dir, `${id}.ogg`) : '',
     audioDurationMs: voice.durationMs,
+    captions: voice.captions || [],
+    intent: plan.intent,
   });
   else file = await renderImage({ headline: plan.headline, subline: plan.subline, tag: plan.tag, id });
   const name = path.basename(file);
@@ -647,7 +955,7 @@ export async function generateSmmAgentContent({ id, brief, format = 'image' }) {
     audioUrl: voice.audioUrl,
     audioDurationMs: voice.durationMs,
     audioError: voice.error || '',
-    engine: 'local-template-v2-voice',
+    engine: 'local-footage-v3-neural-voice',
   };
 }
 
@@ -678,12 +986,15 @@ export async function reviseSmmAgentMedia({ id, text, format }) {
   const voice = await synthesizeRussianVoice({ id, text: clean, dir });
   const headline = headlineFromEditedText(clean);
   if (format === 'video') {
+    if (!voice.audioUrl) throw new Error(`Не удалось озвучить обновлённое видео: ${voice.error || 'нейроголос недоступен'}`);
     await renderVideo({
       headline,
       text: clean,
       id,
       audioPath: voice.audioUrl ? path.join(dir, `${id}.ogg`) : '',
       audioDurationMs: voice.durationMs,
+      captions: voice.captions || [],
+      intent: 'news',
     });
   } else {
     await renderImage({

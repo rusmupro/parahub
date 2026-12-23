@@ -168,7 +168,7 @@ export async function mountAdminSmm(root) {
           </div>
           <span class="smm-agent__badge">локально · бесплатно</span>
         </div>
-        <p class="smm-agent__lead">Расскажите, какой пост нужен. Агент соберёт текст, озвучит его чётким русским голосом и нарисует брендированную картинку или короткое вертикальное видео. Ничего не опубликуется, пока вы не нажмёте «Одобрить».</p>
+        <p class="smm-agent__lead">Расскажите, какой пост нужен. Агент соберёт текст, озвучит его естественным русским нейроголосом Дмитрий, нарисует брендированную картинку или смонтирует вертикальный ролик из реальных видео с эффектами и субтитрами. Ничего не опубликуется, пока вы не нажмёте «Одобрить».</p>
         <label class="smm-agent__label" for="smm-agent-brief">Что сделать?</label>
         <textarea id="smm-agent-brief" class="smm-agent__brief" data-agent-brief maxlength="1200" rows="3" placeholder="Например: напиши пост-анонс, что просмотр видеоанкет теперь бесплатный для всех. Сделай бодро и добавь призыв перейти на сайт."></textarea>
         <div class="smm-agent__briefbar">
@@ -670,8 +670,8 @@ export async function mountAdminSmm(root) {
     agentGenerateButton.innerHTML = `${icon('refresh')}${format === 'video' ? 'Собираю и озвучиваю…' : 'Рисую и озвучиваю…'}`;
     agentStatusEl.textContent =
       format === 'video'
-        ? 'Собираю текст, синтезирую русский голос и монтирую видео. Это может занять до 30–40 секунд.'
-        : 'Собираю текст, записываю русскую озвучку и рисую брендированную картинку…';
+        ? 'Собираю текст, синтезирую нейроголос Дмитрий, подбираю видео и монтирую ролик с эффектами и субтитрами. Это может занять около минуты.'
+        : 'Собираю текст, записываю русскую нейроозвучку и рисую брендированную картинку…';
     try {
       const data = await api.post('/api/admin/smm/agent/generate', { brief, format });
       if (!alive) return;
@@ -690,7 +690,7 @@ export async function mountAdminSmm(root) {
       syncSelection();
       renderPosts();
       const voiceMessage = post.audioUrl
-        ? ' Русский голос готов и добавлен.'
+        ? ' Нейроголос Дмитрий готов и добавлен.'
         : post.audioError
           ? ` Озвучка не создана: ${post.audioError}.`
           : '';

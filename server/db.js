@@ -455,6 +455,14 @@ export function publicUser(row, viewerId) {
       )
     : false;
   const lastSeenAt = Number(row.last_seen_at) || 0;
+  let boostUntil = 0;
+  try {
+    boostUntil =
+      db.prepare('SELECT MAX(expires_at) AS until FROM pht_boosts WHERE user_id = ? AND expires_at > ?').get(row.id, Date.now())
+        ?.until || 0;
+  } catch {
+    /* PHT tables are created by server/pht.js when the server boots. */
+  }
   return {
     id: row.id,
     name: row.name,
@@ -471,6 +479,13 @@ export function publicUser(row, viewerId) {
     likesYou,
     lastSeenAt,
     online: lastSeenAt > 0 && Date.now() - lastSeenAt <= 2 * 60_000,
+    boostUntil,
+    boostActive: boostUntil > Date.now(),
+    cosmetics: {
+      frame: row.pht_frame || null,
+      badge: row.pht_badge || null,
+      highlight: row.pht_highlight || null,
+    },
   };
 }
 

@@ -22,8 +22,10 @@ jobs:
           node-version: '24'
       - name: Install runtime dependencies
         run: npm install --no-audit --no-fund
-      - name: API contract tests
-        run: node test/api.test.js
+      - name: API and PHT contract tests
+        run: |
+          node test/api.test.js
+          node test/pht.test.js
 
   deploy:
     needs: test

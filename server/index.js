@@ -14,6 +14,7 @@ import { registerAdminRoutes } from './routes/admin.js';
 import { registerAccountRoutes } from './routes/account.js';
 import { registerPushRoutes } from './routes/push.js';
 import { registerAnalyticsRoutes } from './routes/analytics.js';
+import { registerPhtRoutes } from './routes/pht.js';
 import { findCityBySlug, renderCityPage, renderCitiesIndex, sitemapXml } from './cityPages.js';
 import { llmsTxt, llmsFullTxt } from './llms.js';
 import { renderContentPage } from './contentPages.js';
@@ -34,6 +35,7 @@ registerAdminRoutes(router);
 registerAccountRoutes(router);
 registerPushRoutes(router);
 registerAnalyticsRoutes(router);
+registerPhtRoutes(router);
 
 const SAFE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',

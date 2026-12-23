@@ -241,9 +241,19 @@ export async function renderFeed(root) {
     const shared = sharedInterests(store.me, user);
     const videoVerified = video?.moderationStatus === 'approved';
     const demo = Boolean(user.isDemo);
+    const pht = user.cosmetics || {};
+    const frame = ['frame_sunset', 'frame_neon'].includes(pht.frame) ? ` card--${pht.frame}` : '';
+    const highlight = pht.highlight === 'highlight_gold' ? ' has-pht-highlight' : '';
+    const phtBadge =
+      pht.badge === 'badge_spark'
+        ? ` <span class="pht-name-badge" title="Бейдж PHT «Искра»">${icon('sparkles')} Искра</span>`
+        : pht.badge === 'badge_heart'
+          ? ` <span class="pht-name-badge" title="Бейдж PHT «Сердце»">${icon('heart')} Сердце</span>`
+          : '';
+    const boostBadge = user.boostActive ? ` <span class="pht-boost-badge" title="Анкета поднята за PHT">${icon('sparkles')} В топе</span>` : '';
 
     const node = el(`
-      <article class="card is-hints-hidden${own ? ' is-own' : ''}" data-user="${esc(user.id)}">
+      <article class="card is-hints-hidden${own ? ' is-own' : ''}${frame}${highlight}" data-user="${esc(user.id)}">
         <div class="card__stage">
           ${video?.poster ? `<img class="card__poster" src="${esc(video.poster)}" alt="" />` : ''}
           <video
@@ -282,7 +292,7 @@ export async function renderFeed(root) {
         <div class="card__info">
           ${own ? `<span class="card__own">${icon('user')}твоя анкета</span>` : ''}
           <div class="card__head">
-            <h2 class="card__name">${esc(user.name)}, ${esc(user.age)}${demo ? ` <span class="demo-badge" title="Демонстрационная анкета: лицензированное стоковое видео, не реальный пользователь">Демо-анкета</span>` : videoVerified ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}</h2>
+            <h2 class="card__name">${esc(user.name)}, ${esc(user.age)}${demo ? ` <span class="demo-badge" title="Демонстрационная анкета: лицензированное стоковое видео, не реальный пользователь">Демо-анкета</span>` : videoVerified ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}${boostBadge}${phtBadge}</h2>
             <button class="card__fold" type="button" data-action="toggle-info" aria-expanded="true" aria-label="Свернуть описание">
               <span class="card__fold-word">Свернуть</span>
               <span class="card__fold-icon" aria-hidden="true">${icon('back')}</span>

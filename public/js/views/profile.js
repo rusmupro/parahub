@@ -24,6 +24,13 @@ import { sharedInterests } from '../compatibility.js';
 import { mountPushSettings, pushSettingsMarkup } from '../push.js';
 import { mountOnboarding, onboardingCard } from '../onboarding.js';
 
+const PHT_GIFTS = [
+  { id: 'heart', title: 'Сердце', price: 30 },
+  { id: 'sparkles', title: 'Искры', price: 50 },
+  { id: 'star', title: 'Звезда', price: 80 },
+  { id: 'crown', title: 'Корона', price: 120 },
+];
+
 export async function renderMe(root) {
   if (!store.me) {
     root.innerHTML = `
@@ -752,6 +759,16 @@ export async function renderUser(root, id) {
   const user = data.user;
   const video = data.video;
   const shared = sharedInterests(store.me, user);
+  const pht = user.cosmetics || {};
+  const phtFrame = ['frame_sunset', 'frame_neon'].includes(pht.frame) ? ` pht-${pht.frame}` : '';
+  const phtHighlight = pht.highlight === 'highlight_gold' ? ' has-pht-highlight' : '';
+  const phtBadge =
+    pht.badge === 'badge_spark'
+      ? ` <span class="pht-name-badge" title="Бейдж PHT «Искра»">${icon('sparkles')} Искра</span>`
+      : pht.badge === 'badge_heart'
+        ? ` <span class="pht-name-badge" title="Бейдж PHT «Сердце»">${icon('heart')} Сердце</span>`
+        : '';
+  const boostBadge = user.boostActive ? ` <span class="pht-boost-badge" title="Анкета поднята за PHT">${icon('sparkles')} В топе</span>` : '';
   let liked = data.liked;
   let likesCount = user.likesCount;
 
@@ -764,13 +781,13 @@ export async function renderUser(root, id) {
         <button class="icon-btn" type="button" data-action="share" aria-label="Поделиться">${icon('share')}</button>
       </header>
       <div class="scroll">
-        <div class="user-media">
+        <div class="user-media${phtFrame}">
           ${video ? `<video src="${esc(video.url)}" ${video.poster ? `poster="${esc(video.poster)}"` : ''} muted loop playsinline autoplay></video>
             <button class="user-media__sound" type="button" data-action="sound" aria-label="Звук">${icon('mute')}</button>` : ''}
         </div>
-        <div class="profile-hero" style="padding-top:0">
+        <div class="profile-hero${phtHighlight}" style="padding-top:0">
           ${avatar(user, { size: 72 })}
-          <h2>${esc(user.name)}, ${esc(user.age)}${user.isDemo ? ` <span class="demo-badge" title="Демонстрационная анкета: лицензированное стоковое видео, не реальный пользователь">Демо-анкета</span>` : video?.moderationStatus === 'approved' ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}</h2>
+          <h2>${esc(user.name)}, ${esc(user.age)}${user.isDemo ? ` <span class="demo-badge" title="Демонстрационная анкета: лицензированное стоковое видео, не реальный пользователь">Демо-анкета</span>` : video?.moderationStatus === 'approved' ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}${boostBadge}${phtBadge}</h2>
           <p>${esc(user.city)} · ${esc(user.job || 'Работа не указана')}${presenceHtml(user, 'profile-presence') ? ` · ${presenceHtml(user, 'profile-presence')}` : ''}</p>
           <div class="chips">${shared.length ? `<span class="shared-chip" title="Общие интересы">${icon('sparkles')} Общие интересы: ${esc(shared.slice(0, 3).join(', '))}</span>` : ''}${(user.interests || []).map((interest) => `<span class="chip">${esc(interest)}</span>`).join('')}</div>
         </div>
@@ -784,6 +801,18 @@ export async function renderUser(root, id) {
         </div>
         <p class="form-note" style="text-align:left;margin:-4px 0 14px">Лайк — бесплатно и без подписки. Сообщение — с PARAHUB+.</p>
         ${user.bio ? `<div class="block"><p class="bio-text">${esc(user.bio)}</p></div>` : ''}
+        ${!user.isDemo && store.me
+          ? `<div class="pht-gift-card">
+              <h3>${icon('gift')} Подарить за PHT</h3>
+              <p>Небольшой знак внимания. Подарок спишется с твоего баланса PHT и появится у собеседника в «Пульсе».</p>
+              <div class="pht-gift-grid">
+                ${PHT_GIFTS.map(
+                  (gift) =>
+                    `<button class="pht-gift-btn" type="button" data-pht-gift="${gift.id}" title="${esc(gift.title)} — ${gift.price} PHT">${icon(gift.id)}<b>${esc(gift.title)}</b><span>${gift.price} PHT</span></button>`,
+                ).join('')}
+              </div>
+            </div>`
+          : ''}
         <div class="block">
           <div class="kv">
             <div class="kv__row">${icon('pin')} <b>${esc(user.city)}</b></div>
@@ -857,4 +886,24 @@ export async function renderUser(root, id) {
       else toast(error.message || 'Не удалось открыть чат', 'error');
     }
   });
+
+  root.querySelectorAll('[data-pht-gift]').forEach((button) =>
+    button.addEventListener('click', async () => {
+      const gift = PHT_GIFTS.find((entry) => entry.id === button.dataset.phtGift);
+      if (!gift) return;
+      if (!store.me) {
+        openAuth({ hint: 'Войдите, чтобы дарить подарки за PHT.', onSuccess: () => renderUser(root, id) });
+        return;
+      }
+      button.disabled = true;
+      try {
+        await api.post('/api/pht/gifts/send', { recipientId: user.id, giftId: gift.id });
+        toast(`Подарок «${gift.title}» отправлен · −${gift.price} PHT`, 'ok');
+      } catch (error) {
+        toast(error.message || 'Подарок не отправился', 'error');
+      } finally {
+        button.disabled = false;
+      }
+    }),
+  );
 }

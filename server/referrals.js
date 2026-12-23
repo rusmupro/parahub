@@ -1,5 +1,6 @@
 import { db, uid, now } from './db.js';
 import { config } from '../config.js';
+import { awardPht } from './pht.js';
 
 const DAY_MS = 86_400_000;
 
@@ -89,6 +90,13 @@ export function completeProfileIfReady(userId) {
   const days = config.monetization.referralRewardDays;
   db.prepare('UPDATE referrals SET reward_days = ?, rewarded_at = ? WHERE id = ?').run(days, at, ref.id);
   const sub = grantDays(referrer.id, days, { planId: 'referral', provider: 'referral' });
+  let pht = 0;
+  try {
+    const reward = awardPht(referrer.id, 50, 'referral', `referral_friend:${userId}`, 'Друг заполнил анкету и записал видео', at);
+    pht = reward.awarded ? reward.amount : 0;
+  } catch (error) {
+    console.warn('[pht] referral reward:', error.message);
+  }
   return {
     completed: true,
     rewarded: true,
@@ -96,6 +104,7 @@ export function completeProfileIfReady(userId) {
     referrer: referrer.name,
     referrerId: referrer.id,
     expiresAt: sub.expires_at,
+    pht,
   };
 }
 

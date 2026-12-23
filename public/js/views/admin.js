@@ -436,7 +436,7 @@ export async function renderAdmin(root) {
     bindPasskeyLogin(body.querySelector('[data-action="passkey-login"]'));
   }
 
-  function renderDashboard(data) {
+  function renderDashboard(data, pht = null) {
     const s = data.stats;
     const telegram = data.telegram || {};
     const linked = telegram.linked || [];
@@ -478,6 +478,30 @@ export async function renderAdmin(root) {
       <div data-role="admin-smm"></div>
 
       ${analyticsSection(data.analytics)}
+
+      ${pht ? `<section class="admin-section admin-pht">
+        <div class="admin-section__head"><h2>${icon('pulse')}Пульс PARAHUB · PHT</h2><span class="admin-count">${pht.totals.accounts}</span></div>
+        <div class="admin-pht__stats">
+          <div><span>В обороте</span><b>${pht.totals.circulation} PHT</b></div>
+          <div><span>Начислено всего</span><b>${pht.totals.minted} PHT</b></div>
+          <div><span>Потрачено</span><b>${pht.totals.spent} PHT</b></div>
+          <div><span>Активных счетов</span><b>${pht.totals.activeAccounts}</b></div>
+        </div>
+        <div class="admin-pht__cols">
+          <div>
+            <h3>Топ по заработку</h3>
+            ${pht.top.slice(0, 8).map((row) => `<p><b>${esc(row.name)}</b> — ${row.balance} на балансе · всего +${row.lifetime_earned} PHT</p>`).join('') || '<p class="admin-empty">Пока нет данных.</p>'}
+          </div>
+          <div>
+            <h3>Источники начислений и трат</h3>
+            ${pht.reasons.map((row) => `<p><b>${esc(row.reason)}</b> — ${row.operations} операций · ${row.volume} PHT</p>`).join('') || '<p class="admin-empty">Пока нет операций.</p>'}
+          </div>
+        </div>
+        <h3>Последние операции</h3>
+        <div class="admin-pht__ledger">
+          ${pht.recent.slice(0, 16).map((row) => `<p><span>${esc(row.user_name)}</span><b class="${row.amount > 0 ? 'is-plus' : 'is-minus'}">${row.amount > 0 ? '+' : ''}${row.amount} PHT</b><span>${esc(row.note)}</span><time>${new Date(row.created_at).toLocaleString('ru-RU')}</time></p>`).join('') || '<p class="admin-empty">Пока нет операций.</p>'}
+        </div>
+      </section>` : ''}
 
       <section class="admin-section">
         <div class="admin-section__head">
@@ -748,10 +772,13 @@ export async function renderAdmin(root) {
   async function load(showBusy = false) {
     if (showBusy) body.innerHTML = `<div class="admin-loading">Загрузка…</div>`;
     try {
-      const data = await api.get('/api/admin/overview');
+      const [data, pht] = await Promise.all([
+        api.get('/api/admin/overview'),
+        api.get('/api/admin/pht').catch(() => null),
+      ]);
       if (!alive) return;
       current = data;
-      renderDashboard(data);
+      renderDashboard(data, pht);
     } catch (error) {
       if (!alive) return;
       if (error.code === 'admin_locked') {

@@ -69,15 +69,21 @@ export function registerFeedRoutes(router) {
       whereParams.push(user.id);
     }
 
-    const orderParams = [];
+    // PHT visibility boosts go above the regular order but never bypass the
+    // audience filters or moderation. After the boost expires the card simply
+    // returns to its organic position.
+    const boostedFirst = `CASE WHEN EXISTS (
+      SELECT 1 FROM pht_boosts pb WHERE pb.user_id = u.id AND pb.expires_at > ?
+    ) THEN 0 ELSE 1 END`;
+    const orderParams = [Date.now()];
     let order;
     if (sort === 'new') {
-      order = 'v.created_at DESC';
+      order = `${boostedFirst}, v.created_at DESC`;
     } else if (sort === 'popular') {
-      order = 'likes_count DESC, views_count DESC';
+      order = `${boostedFirst}, likes_count DESC, views_count DESC`;
     } else {
       // likes weigh most, views less, freshness is a decaying bonus (up to ~120 for a new card)
-      order = `(likes_count * 3 + views_count * 0.05
+      order = `${boostedFirst}, (likes_count * 3 + views_count * 0.05
                 + 120.0 / (1.0 + (? - v.created_at) / 86400000.0)
                 + CASE WHEN ? IS NOT NULL AND u.city = ? THEN 6 ELSE 0 END) DESC`;
       orderParams.push(Date.now(), user?.city ?? null, user?.city ?? null);

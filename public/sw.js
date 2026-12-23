@@ -1,5 +1,5 @@
 /* PARAHUB service worker: makes the app installable and lets the shell open offline. */
-const VERSION = 'parahub-shell-v71';
+const VERSION = 'parahub-shell-v72';
 const CACHE = `parahub-${VERSION}`;
 
 const APP_SHELL = [
@@ -21,6 +21,7 @@ const APP_SHELL = [
   '/js/metrika.js',
   '/js/pwa.js',
   '/js/app.js',
+  '/js/views/pulse.js',
   '/js/icons.js',
   '/js/router.js',
   '/js/share.js',

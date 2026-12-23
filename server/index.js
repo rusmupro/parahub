@@ -21,6 +21,7 @@ import { renderContentPage } from './contentPages.js';
 import { db } from './db.js';
 import { videoView } from './serialize.js';
 import { startTelegramAdminBot } from './adminBot.js';
+import { startPhtTelegramScheduler } from './pulseTelegram.js';
 import { readAdminSession } from './adminAuth.js';
 import { verifyReviewToken } from './videoReview.js';
 
@@ -357,6 +358,7 @@ server.listen(config.port, config.host, () => {
   console.log(`\n  PARAHUB · лента бесплатно, сообщения по подписке`);
   console.log(`  → ${url}\n`);
   startTelegramAdminBot();
+  startPhtTelegramScheduler();
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

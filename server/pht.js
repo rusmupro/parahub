@@ -83,10 +83,29 @@ CREATE TABLE IF NOT EXISTS pht_gifts (
   created_at   INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_pht_gifts_recipient ON pht_gifts(recipient_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS pht_trophies (
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  item_id     TEXT NOT NULL,
+  unlocked_at INTEGER NOT NULL,
+  PRIMARY KEY(user_id, item_id)
+);
+CREATE TABLE IF NOT EXISTS pht_duos (
+  id          TEXT PRIMARY KEY,
+  invite_code TEXT NOT NULL UNIQUE,
+  creator_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  partner_id  TEXT REFERENCES users(id) ON DELETE CASCADE,
+  status      TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','active','completed','expired','cancelled')),
+  created_at  INTEGER NOT NULL,
+  started_at  INTEGER,
+  expires_at  INTEGER,
+  completed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_pht_duos_creator ON pht_duos(creator_id, status);
+CREATE INDEX IF NOT EXISTS idx_pht_duos_partner ON pht_duos(partner_id, status);
 `);
 
 const userColumns = db.prepare('PRAGMA table_info(users)').all().map((column) => column.name);
-for (const column of ['pht_frame', 'pht_badge', 'pht_highlight']) {
+for (const column of ['pht_frame', 'pht_badge', 'pht_highlight', 'pht_cover']) {
   if (!userColumns.includes(column)) db.exec(`ALTER TABLE users ADD COLUMN ${column} TEXT`);
 }
 
@@ -119,6 +138,14 @@ export const PHT_COSMETICS = [
     slot: 'frame',
     title: 'Рамка «Пульс»',
     description: 'Награда за серию из 7 дней подряд. Не продаётся.',
+    price: 0,
+    rewardOnly: true,
+  },
+  {
+    id: 'frame_duo',
+    slot: 'frame',
+    title: 'Рамка «Двойной пульс»',
+    description: 'Общая награда за семь дружных дней в «Парном пульсе». Не продаётся.',
     price: 0,
     rewardOnly: true,
   },
@@ -176,6 +203,30 @@ const RHYTHM_MAX_REWARD = 15;
 const RHYTHM_TOLERANCE_MS = 280;
 const SECOND_CHANCE_PRICE = 20;
 const REFERRAL_PHT_REWARD = 50;
+const DUO_TARGET = 15;
+const DUO_REQUIRED_DAYS = 7;
+const DUO_WINDOW_DAYS = 10;
+const DUO_DAY_BONUS = 10;
+const DUO_FINISH_BONUS = 100;
+
+/** Collectible magazine covers, unlocked by real actions rather than bought. */
+export const PHT_TROPHIES = [
+  { id: 'first_beat', issue: '01', title: 'Первый удар', description: 'Зарядить пульс дня впервые.' },
+  { id: 'three_day_streak', issue: '02', title: 'Три дня на пульсе', description: 'Не пропускать пульс дня три дня подряд.' },
+  { id: 'week_of_pulse', issue: '03', title: 'Неделя на пульсе', description: 'Собрать серию из семи дней.' },
+  { id: 'perfect_rhythm', issue: '04', title: 'Идеальный ритм', description: 'Поймать все восемь ударов в «Ритме».' },
+  { id: 'author_of_issue', issue: '05', title: 'Автор выпуска', description: 'Ответить на пять вопросов дня.' },
+  { id: 'first_invite', issue: '06', title: 'Пригласил своего', description: 'Получить награду за друга, который записал видео.' },
+  { id: 'duo_pulse', issue: '07', title: 'Двойной пульс', description: 'Закрыть семь дней в паре с другом.' },
+];
+
+export const PHT_SEASON_THEMES = [
+  { id: 'cinema', title: 'Кино и музыка', subtitle: 'Неделя, в которой у каждого кадра есть саундтрек.' },
+  { id: 'summer', title: 'Лето в городе', subtitle: 'Ищем тёплые кадры даже среди рабочих будней.' },
+  { id: 'night', title: 'Ночной дозор', subtitle: 'Выпуск для тех, кто просыпается после заката.' },
+  { id: 'roads', title: 'Дороги и новые места', subtitle: 'Неделя коротких поездок и больших планов.' },
+  { id: 'coffee', title: 'Кофе и разговоры', subtitle: 'Медленные утра, честные тексты и один лишний эспрессо.' },
+];
 
 let savepointSeq = 0;
 
@@ -387,11 +438,283 @@ function cosmeticsView(user, userId, at = now()) {
   }));
 }
 
+export function phtWeekKey(at = now()) {
+  const shifted = new Date(at + MSK_OFFSET);
+  const dow = (shifted.getUTCDay() + 6) % 7;
+  const monday = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - dow * DAY_MS;
+  return new Date(monday).toISOString().slice(0, 10);
+}
+
+function phtWeekStart(at = now()) {
+  return new Date(`${phtWeekKey(at)}T00:00:00+03:00`).getTime();
+}
+
+function themeForWeekKey(weekKey) {
+  const index = Math.floor(Date.parse(`${weekKey}T00:00:00Z`) / (7 * DAY_MS));
+  return PHT_SEASON_THEMES[((index % PHT_SEASON_THEMES.length) + PHT_SEASON_THEMES.length) % PHT_SEASON_THEMES.length];
+}
+
+function addDayKey(day, count) {
+  return mskDayKey(new Date(`${day}T00:00:00+03:00`).getTime() + count * DAY_MS + MSK_OFFSET);
+}
+
+function refreshTrophies(userId, at = now()) {
+  const streak = db.prepare('SELECT longest FROM pht_streaks WHERE user_id = ?').get(userId)?.longest || 0;
+  const checks = {
+    first_beat: Boolean(db.prepare("SELECT 1 AS x FROM pht_ledger WHERE user_id = ? AND reason = 'daily_login' LIMIT 1").get(userId)),
+    three_day_streak: streak >= 3,
+    week_of_pulse: streak >= 7,
+    perfect_rhythm: Boolean(db.prepare('SELECT 1 AS x FROM pht_rhythm WHERE user_id = ? AND hits >= 8 LIMIT 1').get(userId)),
+    author_of_issue: db.prepare('SELECT COUNT(*) AS c FROM pht_answers WHERE user_id = ?').get(userId).c >= 5,
+    first_invite: Boolean(db.prepare("SELECT 1 AS x FROM pht_ledger WHERE user_id = ? AND reason = 'referral' LIMIT 1").get(userId)),
+    duo_pulse: Boolean(db.prepare("SELECT 1 AS x FROM pht_duos WHERE (creator_id = ? OR partner_id = ?) AND status = 'completed' LIMIT 1").get(userId, userId)),
+  };
+  for (const [id, unlocked] of Object.entries(checks)) {
+    if (unlocked) db.prepare('INSERT OR IGNORE INTO pht_trophies (user_id, item_id, unlocked_at) VALUES (?,?,?)').run(userId, id, at);
+  }
+}
+
+function trophiesView(userId, featured, at = now()) {
+  refreshTrophies(userId, at);
+  const rows = db.prepare('SELECT item_id, unlocked_at FROM pht_trophies WHERE user_id = ? ORDER BY unlocked_at, item_id').all(userId);
+  const unlocked = new Map(rows.map((row) => [row.item_id, row.unlocked_at]));
+  const items = PHT_TROPHIES.map((item) => ({
+    ...item,
+    unlocked: unlocked.has(item.id),
+    unlockedAt: unlocked.get(item.id) || null,
+    editable: true,
+    featured: featured === item.id,
+  }));
+  for (const row of rows.filter((entry) => entry.item_id.startsWith('season:'))) {
+      const weekKey = row.item_id.slice('season:'.length);
+      const theme = themeForWeekKey(weekKey);
+      items.push({
+        id: row.item_id,
+        issue: 'S',
+        title: `${theme.title} · сезонный выпуск`,
+        description: 'Все три задания сезонной недели закрыты.',
+        unlockedAt: row.unlocked_at,
+        unlocked: true,
+        featured: featured === row.item_id,
+        editable: false,
+      });
+  }
+  return { items, featured: unlocked.has(featured) ? featured : null, total: rows.length };
+}
+
+function seasonView(userId, at = now()) {
+  const weekKey = phtWeekKey(at);
+  const weekStart = phtWeekStart(at);
+  const theme = themeForWeekKey(weekKey);
+  const pulses = db.prepare("SELECT COUNT(*) AS c FROM pht_ledger WHERE user_id = ? AND reason = 'daily_login' AND created_at >= ?").get(userId, weekStart).c;
+  const watched = db.prepare(
+    `SELECT COUNT(DISTINCT w.video_id) AS c FROM views w JOIN videos v ON v.id = w.video_id
+      WHERE w.viewer_id = ? AND w.created_at >= ? AND w.watched_ms >= ? AND v.user_id != ?`,
+  ).get(userId, weekStart, WATCH_MIN_MS, userId).c;
+  const questions = db.prepare('SELECT COUNT(*) AS c FROM pht_answers WHERE user_id = ? AND created_at >= ?').get(userId, weekStart).c;
+  const defs = [
+    { id: 'pulse4', title: 'Зажечь пульс четыре дня', description: 'Заряжай пульс дня четыре разных дня на этой неделе.', progress: pulses, target: 4 },
+    { id: 'watch15', title: 'Посмотреть пятнадцать видео', description: 'Пятнадцать разных одобренных видео дольше пары секунд.', progress: watched, target: 15 },
+    { id: 'answer3', title: 'Стать автором трёх строк', description: 'Ответить на вопрос дня три раза за неделю.', progress: questions, target: 3 },
+  ];
+  const tasks = defs.map((task) => {
+    const ref = `season:${weekKey}:${task.id}`;
+    return {
+      ...task,
+      progress: Math.min(task.progress, task.target),
+      reward: 20,
+      claimed: Boolean(ledgerByRef(userId, ref)),
+    };
+  });
+  for (const task of tasks) {
+    if (!task.claimed && task.progress >= task.target) {
+      awardPht(userId, task.reward, 'season', `season:${weekKey}:${task.id}`, `Сезон «${theme.title}»: ${task.title}`, at);
+      task.claimed = true;
+    }
+  }
+  const bonusRef = `season_bonus:${weekKey}`;
+  let bonusClaimed = Boolean(ledgerByRef(userId, bonusRef));
+  if (!bonusClaimed && tasks.every((task) => task.claimed)) {
+    awardPht(userId, 50, 'season_bonus', bonusRef, `Сезон «${theme.title}»: все задания закрыты`, at);
+    db.prepare('INSERT OR IGNORE INTO pht_trophies (user_id, item_id, unlocked_at) VALUES (?,?,?)').run(userId, `season:${weekKey}`, at);
+    bonusClaimed = true;
+  }
+  return {
+    weekKey,
+    theme,
+    issue: `S–${String(Math.floor(Date.parse(`${weekKey}T00:00:00Z`) / (7 * DAY_MS)) % 100).padStart(2, '0')}`,
+    endsAt: weekStart + 7 * DAY_MS,
+    tasks,
+    bonus: { reward: 50, claimed: bonusClaimed },
+  };
+}
+
+function duoEarningsByDay(userId, fromAt, toAt) {
+  const rows = db.prepare(
+    `SELECT amount, created_at FROM pht_ledger
+      WHERE user_id = ? AND amount > 0 AND created_at >= ? AND created_at <= ?
+        AND reason NOT IN ('duo_day','duo_finish')`,
+  ).all(userId, fromAt, toAt);
+  const map = new Map();
+  for (const row of rows) {
+    const day = mskDayKey(row.created_at);
+    map.set(day, (map.get(day) || 0) + row.amount);
+  }
+  return map;
+}
+
+function duoModel(duo, at = now()) {
+  if (!duo) return null;
+  const startAt = duo.started_at || duo.created_at;
+  const expiresAt = duo.expires_at || (duo.created_at + 7 * DAY_MS);
+  const endAt = Math.min(at, expiresAt);
+  const days = [];
+  if (duo.started_at) {
+    const fromAt = mskDayStart(startAt);
+    const creator = duoEarningsByDay(duo.creator_id, fromAt, expiresAt);
+    const partner = duoEarningsByDay(duo.partner_id, fromAt, expiresAt);
+    for (let i = 0; i < DUO_WINDOW_DAYS; i += 1) {
+      const day = addDayKey(mskDayKey(startAt), i);
+      const dayAt = new Date(`${day}T00:00:00+03:00`).getTime();
+      if (dayAt > endAt) break;
+      const c = creator.get(day) || 0;
+      const p = partner.get(day) || 0;
+      days.push({ day, creator: c, partner: p, both: c >= DUO_TARGET && p >= DUO_TARGET });
+    }
+  }
+  return { startAt, expiresAt, days };
+}
+
+function refreshDuo(duo, at = now()) {
+  if (!duo || !duo.partner_id) return duo;
+  if (duo.status === 'pending' || duo.status === 'cancelled') return duo;
+  if (duo.status === 'active' && at > duo.expires_at) {
+    const model = duoModel(duo, duo.expires_at);
+    const successes = model.days.filter((d) => d.both).length;
+    if (successes < DUO_REQUIRED_DAYS) {
+      db.prepare("UPDATE pht_duos SET status = 'expired' WHERE id = ?").run(duo.id);
+      return db.prepare('SELECT * FROM pht_duos WHERE id = ?').get(duo.id);
+    }
+  }
+  if (duo.status !== 'active') return duo;
+  const model = duoModel(duo, at);
+  for (const day of model.days) {
+    if (!day.both) continue;
+    for (const userId of [duo.creator_id, duo.partner_id]) {
+      const ref = `duo_day:${duo.id}:${day.day}`;
+      if (!ledgerByRef(userId, ref)) {
+        awardPht(userId, DUO_DAY_BONUS, 'duo_day', ref, 'Парный пульс: день закрыт вдвоём', at);
+      }
+    }
+  }
+  const successes = model.days.filter((d) => d.both).length;
+  if (successes >= DUO_REQUIRED_DAYS) {
+    for (const userId of [duo.creator_id, duo.partner_id]) {
+      awardPht(userId, DUO_FINISH_BONUS, 'duo_finish', `duo_finish:${duo.id}`, 'Парный пульс: семь дней вместе', at);
+      db.prepare('INSERT OR IGNORE INTO pht_inventory (user_id, item_id, acquired_at) VALUES (?, ?, ?)').run(userId, 'frame_duo', at);
+      db.prepare("UPDATE users SET pht_frame = COALESCE(pht_frame, 'frame_duo') WHERE id = ?").run(userId);
+    }
+    db.prepare("UPDATE pht_duos SET status = 'completed', completed_at = ? WHERE id = ?").run(at, duo.id);
+    return db.prepare('SELECT * FROM pht_duos WHERE id = ?').get(duo.id);
+  }
+  return duo;
+}
+
+function duoView(duo, viewerId, at = now()) {
+  if (!duo) return null;
+  const refreshed = refreshDuo(duo, at);
+  const current = db.prepare('SELECT * FROM pht_duos WHERE id = ?').get(refreshed.id);
+  const model = duoModel(current, Math.min(at, current.expires_at || at));
+  const mineCreator = current.creator_id === viewerId;
+  const otherId = mineCreator ? current.partner_id : current.creator_id;
+  const successes = model.days.filter((d) => d.both).length;
+  return {
+    id: current.id,
+    status: current.status,
+    inviteCode: current.status === 'pending' && mineCreator ? current.invite_code : null,
+    link: current.status === 'pending' && mineCreator ? `https://parahub.ru/app?duo=${current.invite_code}#/pulse` : null,
+    telegramLink: current.status === 'pending' && mineCreator ? `https://t.me/parahub_app?startapp=duo_${current.invite_code}` : null,
+    creator: mineCreator,
+    partner: otherId
+      ? (() => { const u = db.prepare('SELECT id, name, age FROM users WHERE id = ?').get(otherId); return u ? { id: u.id, name: u.name, age: u.age } : null; })()
+      : null,
+    target: DUO_TARGET,
+    requiredDays: DUO_REQUIRED_DAYS,
+    windowDays: DUO_WINDOW_DAYS,
+    dayBonus: DUO_DAY_BONUS,
+    finishBonus: DUO_FINISH_BONUS,
+    successfulDays: successes,
+    expiresAt: current.expires_at,
+    days: model.days.map((day) => ({ day: day.day, mine: mineCreator ? day.creator : day.partner, partner: mineCreator ? day.partner : day.creator, both: day.both })),
+    today: model.days.at(-1) || null,
+  };
+}
+
+export function getDuoState(userId, at = now()) {
+  const duo = db.prepare(
+    `SELECT * FROM pht_duos WHERE creator_id = ? OR partner_id = ?
+      ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'pending' THEN 1 WHEN 'completed' THEN 2 ELSE 3 END, created_at DESC LIMIT 1`,
+  ).get(userId, userId);
+  if (!duo) return null;
+  return duoView(duo, userId, at);
+}
+
+export function invitePhtDuo(userId, at = now()) {
+  const active = db.prepare("SELECT 1 AS x FROM pht_duos WHERE (creator_id = ? OR partner_id = ?) AND status IN ('pending','active') LIMIT 1").get(userId, userId);
+  if (active) throw badRequest('У тебя уже есть приглашение или активная пара');
+  let code = '';
+  for (let i = 0; i < 8; i += 1) {
+    code = uid().replace(/[^a-z0-9]/gi, '').slice(0, 8).toUpperCase();
+    if (!db.prepare('SELECT 1 AS x FROM pht_duos WHERE invite_code = ?').get(code)) break;
+  }
+  const id = uid();
+  db.prepare('INSERT INTO pht_duos (id, invite_code, creator_id, status, created_at) VALUES (?,?,?,?,?)').run(id, code, userId, 'pending', at);
+  return { ...getDuoState(userId, at), inviteCode: code, link: `https://parahub.ru/app?duo=${code}#/pulse`, telegramLink: `https://t.me/parahub_app?startapp=duo_${code}` };
+}
+
+export function acceptPhtDuo(userId, code, at = now()) {
+  const duo = db.prepare("SELECT * FROM pht_duos WHERE invite_code = ? AND status = 'pending'").get(String(code || '').trim().toUpperCase());
+  if (!duo) throw badRequest('Приглашение не найдено или уже истекло');
+  if (duo.creator_id === userId) throw badRequest('Это твоё собственное приглашение');
+  const busy = db.prepare("SELECT 1 AS x FROM pht_duos WHERE (creator_id = ? OR partner_id = ?) AND status IN ('pending','active') LIMIT 1").get(userId, userId);
+  if (busy) throw badRequest('Сначала заверши или отмени текущую пару');
+  db.prepare("UPDATE pht_duos SET partner_id = ?, status = 'active', started_at = ?, expires_at = ? WHERE id = ?").run(userId, at, at + DUO_WINDOW_DAYS * DAY_MS, duo.id);
+  return getDuoState(userId, at);
+}
+
+export function cancelPhtDuo(userId) {
+  const result = db.prepare("UPDATE pht_duos SET status = 'cancelled' WHERE creator_id = ? AND status = 'pending'").run(userId);
+  if (!result.changes) throw badRequest('Нет активного приглашения');
+  return { cancelled: true };
+}
+
+export function setPhtFeaturedCover(userId, itemId) {
+  if (itemId && !db.prepare('SELECT 1 AS x FROM pht_trophies WHERE user_id = ? AND item_id = ?').get(userId, itemId)) {
+    throw badRequest('Эта обложка ещё не открыта');
+  }
+  db.prepare('UPDATE users SET pht_cover = ? WHERE id = ?').run(itemId || null, userId);
+  return { featured: itemId || null };
+}
+
+function weeklyBoard(at = now()) {
+  const weekStart = phtWeekStart(at);
+  const rows = db.prepare(
+    `SELECT u.id, u.name, COALESCE(SUM(l.amount), 0) AS earned
+       FROM pht_ledger l JOIN users u ON u.id = l.user_id
+      WHERE u.is_demo = 0 AND l.amount > 0 AND l.created_at >= ? AND l.reason NOT IN ('duo_day','duo_finish')
+      GROUP BY u.id ORDER BY earned DESC, u.id LIMIT 5`,
+  ).all(weekStart);
+  return rows;
+}
+
 export function getPhtState(userId) {
   const at = now();
   ensureAccount(userId, at);
-  const user = db.prepare('SELECT id, pht_frame, pht_badge, pht_highlight FROM users WHERE id = ?').get(userId);
+  const user = db.prepare('SELECT id, pht_frame, pht_badge, pht_highlight, pht_cover, ref_code FROM users WHERE id = ?').get(userId);
   const stats = dayStats(userId, at);
+  const season = seasonView(userId, at);
+  const duo = getDuoState(userId, at);
+  const trophies = trophiesView(userId, user.pht_cover, at);
   const account = phtBalance(userId);
   const rhythm = rhythmView(userId, at);
   const streak = streakView(userId, at);
@@ -435,6 +758,11 @@ export function getPhtState(userId) {
       answer: db.prepare('SELECT answer FROM pht_answers WHERE user_id = ? AND day = ?').get(userId, stats.day)?.answer || '',
     },
     rhythm,
+    season,
+    duo,
+    trophies,
+    board: weeklyBoard(at),
+    shareCode: user.ref_code || null,
     shop: {
       boosts: PHT_BOOSTS.map((plan) => ({
         ...plan,

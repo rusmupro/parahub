@@ -12,13 +12,73 @@ import {
   buyPhtSecondChance,
   sendPhtGift,
   phtAdminOverview,
+  invitePhtDuo,
+  acceptPhtDuo,
+  cancelPhtDuo,
+  setPhtFeaturedCover,
 } from '../pht.js';
 import { requireAdminUnlocked } from '../adminAuth.js';
+import { telegramPulseSettings, setTelegramPulseSettings } from '../pulseTelegram.js';
+import { renderPhtShareCard } from '../pulseCard.js';
 
 export function registerPhtRoutes(router) {
   router.get('/api/pht/state', async ({ res, user }) => {
     const me = requireUser(user);
-    sendJson(res, 200, getPhtState(me.id));
+    sendJson(res, 200, { ...getPhtState(me.id), telegram: telegramPulseSettings(me.id) });
+  });
+
+  router.get('/api/pht/share-card.png', async ({ res, url }) => {
+    const buffer = renderPhtShareCard({
+      type: url.searchParams.get('type') || 'rhythm',
+      hits: url.searchParams.get('hits'),
+      total: url.searchParams.get('total'),
+      reward: url.searchParams.get('reward'),
+      streak: url.searchParams.get('streak'),
+    });
+    res.writeHead(200, {
+      'Content-Type': 'image/png',
+      'Content-Length': buffer.length,
+      'Cache-Control': 'public, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(buffer);
+  });
+
+  router.post('/api/pht/telegram', async ({ req, res, user }) => {
+    const me = requireUser(user);
+    rateLimit(`pht-tg:${me.id}`, { limit: 30, windowMs: 60_000 });
+    const body = await readJson(req);
+    const current = telegramPulseSettings(me.id);
+    sendJson(res, 200, setTelegramPulseSettings(me.id, { enabled: body.enabled === true, hour: body.hour ?? current.hour }));
+  });
+
+  router.post('/api/pht/duo/invite', async ({ res, user }) => {
+    const me = requireUser(user);
+    rateLimit(`pht-duo:${me.id}`, { limit: 20, windowMs: 60_000 });
+    sendJson(res, 200, invitePhtDuo(me.id));
+  });
+
+  router.post('/api/pht/duo/accept', async ({ req, res, user }) => {
+    const me = requireUser(user);
+    rateLimit(`pht-duo:${me.id}`, { limit: 20, windowMs: 60_000 });
+    const body = await readJson(req);
+    const duo = acceptPhtDuo(me.id, body.code);
+    sendJson(res, 200, { duo, state: { ...getPhtState(me.id), telegram: telegramPulseSettings(me.id) } });
+  });
+
+  router.post('/api/pht/duo/cancel', async ({ res, user }) => {
+    const me = requireUser(user);
+    rateLimit(`pht-duo:${me.id}`, { limit: 20, windowMs: 60_000 });
+    sendJson(res, 200, cancelPhtDuo(me.id));
+  });
+
+  router.post('/api/pht/trophies/feature', async ({ req, res, user }) => {
+    const me = requireUser(user);
+    rateLimit(`pht-trophy:${me.id}`, { limit: 30, windowMs: 60_000 });
+    const body = await readJson(req);
+    const itemId = body.itemId ? String(body.itemId) : null;
+    const result = setPhtFeaturedCover(me.id, itemId);
+    sendJson(res, 200, result);
   });
 
   router.post('/api/pht/claim', async ({ req, res, user }) => {

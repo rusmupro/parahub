@@ -485,6 +485,7 @@ export function publicUser(row, viewerId) {
       frame: row.pht_frame || null,
       badge: row.pht_badge || null,
       highlight: row.pht_highlight || null,
+      cover: row.pht_cover || null,
     },
   };
 }

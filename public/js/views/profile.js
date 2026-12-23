@@ -31,6 +31,16 @@ const PHT_GIFTS = [
   { id: 'crown', title: 'Корона', price: 120, mark: 'К' },
 ];
 
+const PHT_COVERS = {
+  first_beat: '№ 01 · Первый удар',
+  three_day_streak: '№ 02 · Три дня',
+  week_of_pulse: '№ 03 · Неделя на пульсе',
+  perfect_rhythm: '№ 04 · Идеальный ритм',
+  author_of_issue: '№ 05 · Автор выпуска',
+  first_invite: '№ 06 · Пригласил своего',
+  duo_pulse: '№ 07 · Двойной пульс',
+};
+
 export async function renderMe(root) {
   if (!store.me) {
     root.innerHTML = `
@@ -760,7 +770,7 @@ export async function renderUser(root, id) {
   const video = data.video;
   const shared = sharedInterests(store.me, user);
   const pht = user.cosmetics || {};
-  const phtFrame = ['frame_sunset', 'frame_neon'].includes(pht.frame) ? ` pht-${pht.frame}` : '';
+  const phtFrame = ['frame_sunset', 'frame_neon', 'frame_duo'].includes(pht.frame) ? ` pht-${pht.frame}` : '';
   const phtHighlight = pht.highlight === 'highlight_gold' ? ' has-pht-highlight' : '';
   const phtBadge =
     pht.badge === 'badge_spark'
@@ -769,6 +779,7 @@ export async function renderUser(root, id) {
         ? ` <span class="pht-name-badge" title="Бейдж PHT «Сердце»">${icon('heart')} Сердце</span>`
         : '';
   const boostBadge = user.boostActive ? ` <span class="pht-boost-badge" title="Анкета поднята за PHT">${icon('sparkles')} В топе</span>` : '';
+  const coverBadge = pht.cover ? ` <span class="pht-cover-badge" title="Коллекционная обложка PHT">${esc(PHT_COVERS[pht.cover] || 'Сезонный выпуск')}</span>` : '';
   let liked = data.liked;
   let likesCount = user.likesCount;
 
@@ -787,7 +798,7 @@ export async function renderUser(root, id) {
         </div>
         <div class="profile-hero${phtHighlight}" style="padding-top:0">
           ${avatar(user, { size: 72 })}
-          <h2>${esc(user.name)}, ${esc(user.age)}${user.isDemo ? ` <span class="demo-badge" title="Демонстрационная анкета: лицензированное стоковое видео, не реальный пользователь">Демо-анкета</span>` : video?.moderationStatus === 'approved' ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}${boostBadge}${phtBadge}</h2>
+          <h2>${esc(user.name)}, ${esc(user.age)}${user.isDemo ? ` <span class="demo-badge" title="Демонстрационная анкета: лицензированное стоковое видео, не реальный пользователь">Демо-анкета</span>` : video?.moderationStatus === 'approved' ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}${boostBadge}${phtBadge}${coverBadge}</h2>
           <p>${esc(user.city)} · ${esc(user.job || 'Работа не указана')}${presenceHtml(user, 'profile-presence') ? ` · ${presenceHtml(user, 'profile-presence')}` : ''}</p>
           <div class="chips">${shared.length ? `<span class="shared-chip" title="Общие интересы">${icon('sparkles')} Общие интересы: ${esc(shared.slice(0, 3).join(', '))}</span>` : ''}${(user.interests || []).map((interest) => `<span class="chip">${esc(interest)}</span>`).join('')}</div>
         </div>

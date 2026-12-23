@@ -146,7 +146,7 @@ async function main() {
 
     const initial = await alice.get('/api/pht/state');
     check('PHT: новый аккаунт начинается с нуля и получает задания', initial.status === 200 && initial.data.balance === 0 && initial.data.quests.length === 4, JSON.stringify(initial.data).slice(0, 200));
-    check('PHT: в магазине есть бусты, косметика и «Второй шанс»', initial.data.shop.boosts.length === 3 && initial.data.shop.cosmetics.length === 6 && initial.data.shop.secondChance.price === 20);
+    check('PHT: в магазине есть бусты, косметика и «Второй шанс»', initial.data.shop.boosts.length === 3 && initial.data.shop.cosmetics.length === 7 && initial.data.shop.secondChance.price === 20);
 
     const day = initial.data.day.key;
     const first = await alice.post('/api/pht/claim', { quest: 'daily' });
@@ -189,7 +189,7 @@ async function main() {
 
     const video = await alice.post('/api/pht/claim', { quest: 'video' });
     check('PHT: новая одобренная видео-анкета даёт +30', video.status === 200 && video.data.amount === 30, JSON.stringify(video.data));
-    check('PHT: после заданий баланс 205', video.data.balance === 205, String(video.data.balance));
+    check('PHT: после заданий и сезонного бонуса баланс 225', video.data.balance === 225, String(video.data.balance));
 
     const started = await alice.post('/api/pht/rhythm/start', {});
     check('PHT: «Ритм» выдаёт 8 ударов', started.status === 200 && started.data.beats.length === 8 && started.data.durationMs > 5000);
@@ -197,17 +197,17 @@ async function main() {
     check('PHT: раньше времени раунд не засчитывается', early.status === 400);
     await sleep(Math.max(0, started.data.startedAt + started.data.durationMs + 80 - Date.now()));
     const finished = await alice.post('/api/pht/rhythm/finish', { sessionId: started.data.sessionId, taps: started.data.beats });
-    check('PHT: «Ритм» засчитывает попадания и начисляет до 15', finished.status === 200 && finished.data.hits === 8 && finished.data.reward === 15 && finished.data.balance === 220, JSON.stringify(finished.data));
+    check('PHT: «Ритм» засчитывает попадания и начисляет до 15', finished.status === 200 && finished.data.hits === 8 && finished.data.reward === 15 && finished.data.balance === 240, JSON.stringify(finished.data));
     const replay = await alice.post('/api/pht/rhythm/finish', { sessionId: started.data.sessionId, taps: started.data.beats });
-    check('PHT: повторное завершение игры не начисляет второй раз', replay.status === 200 && replay.data.alreadyPlayed === true && replay.data.balance === 220, JSON.stringify(replay.data));
+    check('PHT: повторное завершение игры не начисляет второй раз', replay.status === 200 && replay.data.alreadyPlayed === true && replay.data.balance === 240, JSON.stringify(replay.data));
 
     const badgeBuy = await alice.post('/api/pht/shop/cosmetic', { itemId: 'badge_spark' });
-    check('PHT: покупка бейджа списывает 100 и надевает его', badgeBuy.status === 200 && badgeBuy.data.balance === 120 && badgeBuy.data.item.id === 'badge_spark', JSON.stringify(badgeBuy.data));
+    check('PHT: покупка бейджа списывает 100 и надевает его', badgeBuy.status === 200 && badgeBuy.data.balance === 140 && badgeBuy.data.item.id === 'badge_spark', JSON.stringify(badgeBuy.data));
     const badgeAgain = await alice.post('/api/pht/shop/cosmetic', { itemId: 'badge_spark' });
     check('PHT: повторная покупка косметики не списывает PHT', badgeAgain.status === 400 && badgeAgain.data.error === 'bad_request');
 
     const boost = await alice.post('/api/pht/shop/boost', { plan: '30m' });
-    check('PHT: буст 30 минут стоит 25 PHT', boost.status === 200 && boost.data.balance === 95 && boost.data.expiresAt > Date.now() + 20 * 60000, JSON.stringify(boost.data));
+    check('PHT: буст 30 минут стоит 25 PHT', boost.status === 200 && boost.data.balance === 115 && boost.data.expiresAt > Date.now() + 20 * 60000, JSON.stringify(boost.data));
     const feed = await bob.get('/api/feed?sort=new');
     check('PHT: купленный буст поднимает анкету на первое место в ленте', feed.status === 200 && feed.data.items[0]?.user?.id === aliceId && feed.data.items[0]?.user?.boostActive === true, JSON.stringify(feed.data.items.slice(0, 2).map((item) => ({ id: item.user.id, boost: item.user.boostActive }))));
     const profile = await bob.get(`/api/profiles/${aliceId}`);
@@ -217,12 +217,12 @@ async function main() {
     const beforeSecond = await alice.get('/api/pht/state');
     check('PHT: пропущенная анкета доступна для «Второго шанса»', beforeSecond.data.shop.secondChance.available === true && beforeSecond.data.shop.secondChance.target.id === 'u_pht_target');
     const second = await alice.post('/api/pht/shop/second-chance', {});
-    check('PHT: «Второй шанс» стоит 20 PHT и возвращает анкету', second.status === 200 && second.data.balance === 75 && second.data.target.id === 'u_pht_target', JSON.stringify(second.data));
+    check('PHT: «Второй шанс» стоит 20 PHT и возвращает анкету', second.status === 200 && second.data.balance === 95 && second.data.target.id === 'u_pht_target', JSON.stringify(second.data));
     const afterSecond = await alice.get('/api/pht/state');
     check('PHT: после возврата пропуск исчез', afterSecond.data.shop.secondChance.available === false);
 
     const gift = await alice.post('/api/pht/gifts/send', { recipientId: bobId, giftId: 'heart' });
-    check('PHT: подарок «Сердце» стоит 30 PHT и остаётся получателю', gift.status === 200 && gift.data.balance === 45 && gift.data.gift.id === 'heart', JSON.stringify(gift.data));
+    check('PHT: подарок «Сердце» стоит 30 PHT и остаётся получателю', gift.status === 200 && gift.data.balance === 65 && gift.data.gift.id === 'heart', JSON.stringify(gift.data));
     const bobState = await bob.get('/api/pht/state');
     check('PHT: получатель видит подарок', bobState.data.gifts.received.length === 1 && bobState.data.gifts.received[0].gift.id === 'heart' && bobState.data.gifts.received[0].giverName === `${registration(1).name}`, JSON.stringify(bobState.data.gifts.received));
     const giftSelf = await alice.post('/api/pht/gifts/send', { recipientId: aliceId, giftId: 'heart' });
@@ -230,7 +230,59 @@ async function main() {
     const notEnough = await alice.post('/api/pht/shop/cosmetic', { itemId: 'frame_sunset' });
     check('PHT: при нехватке PHT покупка отклоняется и баланс не меняется', notEnough.status === 400 && notEnough.data.error === 'pht_insufficient');
     const finalState = await alice.get('/api/pht/state');
-    check('PHT: баланс и журнал согласованы после всех операций', finalState.data.balance === 45 && finalState.data.ledger[0].amount === -30 && finalState.data.ledger.reduce((sum, row) => sum + row.amount, 0) === 45, `balance=${finalState.data.balance}, sum=${finalState.data.ledger.reduce((sum, row) => sum + row.amount, 0)}`);
+    check('PHT: баланс и журнал согласованы после всех операций', finalState.data.balance === 65 && finalState.data.ledger[0].amount === -30 && finalState.data.ledger.reduce((sum, row) => sum + row.amount, 0) === 65, `balance=${finalState.data.balance}, sum=${finalState.data.ledger.reduce((sum, row) => sum + row.amount, 0)}`);
+
+    // ---- Telegram share card and reminder opt-in ----
+    const cardResponse = await fetch(`${BASE}/api/pht/share-card.png?type=rhythm&hits=8&total=8&reward=15`);
+    const cardBytes = Buffer.from(await cardResponse.arrayBuffer());
+    check('PHT: серверная карточка результата — настоящий PNG', cardResponse.status === 200 && cardResponse.headers.get('content-type') === 'image/png' && cardBytes.length > 10000 && cardBytes.subarray(1, 4).toString() === 'PNG');
+    const tgDenied = await alice.post('/api/pht/telegram', { enabled: true, hour: 9 });
+    check('PHT: напоминания нельзя включить без привязки Telegram', tgDenied.status === 400 && tgDenied.data.error === 'telegram_not_linked');
+    {
+      const db = dbRead();
+      db.prepare(`INSERT INTO identities (id,user_id,provider,provider_user_id,created_at) VALUES ('test-tg-ident',?,'telegram','777001',?)`).run(aliceId, Date.now());
+      db.close();
+    }
+    const tgOn = await alice.post('/api/pht/telegram', { enabled: true, hour: 9 });
+    check('PHT: привязанный Telegram включает opt-in и сохраняет час', tgOn.status === 200 && tgOn.data.linked === true && tgOn.data.enabled === true && tgOn.data.hour === 9, JSON.stringify(tgOn.data));
+    const tgBad = await alice.post('/api/pht/telegram', { enabled: true, hour: 25 });
+    check('PHT: некорректный час напоминания отклоняется', tgBad.status === 400 && tgBad.data.error === 'telegram_invalid_hour');
+    const tgOff = await alice.post('/api/pht/telegram', { enabled: false, hour: 9 });
+    check('PHT: напоминания отключаются', tgOff.status === 200 && tgOff.data.enabled === false);
+
+    // ---- collection covers ----
+    check('PHT: коллекция содержит открытые обложки и закрытые слоты', finalState.data.trophies.items.some((x) => x.id === 'first_beat' && x.unlocked) && finalState.data.trophies.items.some((x) => !x.unlocked));
+    const feature = await alice.post('/api/pht/trophies/feature', { itemId: 'first_beat' });
+    const withCover = await bob.get(`/api/profiles/${aliceId}`);
+    check('PHT: коллекционную обложку можно поставить на анкету', feature.status === 200 && withCover.data.user?.cosmetics?.cover === 'first_beat', JSON.stringify(withCover.data.user?.cosmetics));
+    const featureLocked = await alice.post('/api/pht/trophies/feature', { itemId: 'duo_pulse' });
+    check('PHT: закрытую обложку нельзя поставить', featureLocked.status === 400);
+
+    // ---- duo pulse ----
+    const invite = await alice.post('/api/pht/duo/invite', {});
+    check('PHT: приглашение в «Парный пульс» создаётся с кодом и ссылкой', invite.status === 200 && invite.data.status === 'pending' && invite.data.inviteCode && invite.data.link.includes('duo='), JSON.stringify(invite.data));
+    const accept = await bob.post('/api/pht/duo/accept', { code: invite.data.inviteCode });
+    check('PHT: партнёр принимает приглашение, пара активна', accept.status === 200 && accept.data.duo.status === 'active' && accept.data.duo.partner.name === registration(1).name, JSON.stringify(accept.data.duo));
+    await bob.post('/api/pht/claim', { quest: 'daily' });
+    await bob.post('/api/pht/answer', { text: 'Второй участник пары тоже пишет ответ.' });
+    await bob.post('/api/pht/claim', { quest: 'question' });
+    const afterDuoToday = await alice.get('/api/pht/state');
+    check('PHT: день пары засчитан, когда оба набрали 15 PHT', afterDuoToday.data.duo.successfulDays >= 1 && afterDuoToday.data.duo.today.both === true, JSON.stringify(afterDuoToday.data.duo.today));
+    {
+      const db = dbRead();
+      const at = Date.now();
+      const dayStart = Math.floor((at + 3 * 3600000) / 86400000) * 86400000 - 3 * 3600000;
+      for (let i = 1; i <= 6; i += 1) {
+        for (const [uidValue, suffix] of [[aliceId, 'a'], [bobId, 'b']]) {
+          db.prepare('INSERT OR IGNORE INTO pht_ledger (user_id, amount, reason, ref_key, note, created_at) VALUES (?,20,?,?,?,?)').run(uidValue, 'duo_test_seed', `duo_seed_${suffix}_${i}`, 'Тестовый день пары', dayStart - i * 86400000 + 12 * 3600000);
+        }
+      }
+      db.prepare('UPDATE pht_duos SET started_at = ?, expires_at = ? WHERE id = ?').run(dayStart - 7 * 86400000, at + 3 * 86400000, invite.data.id);
+      db.close();
+    }
+    const afterDuoWeek = await alice.get('/api/pht/state');
+    check('PHT: семь совместных дней завершают «Парный пульс»', afterDuoWeek.data.duo.status === 'completed' && afterDuoWeek.data.duo.successfulDays >= 7, JSON.stringify({ status: afterDuoWeek.data.duo.status, days: afterDuoWeek.data.duo.successfulDays }));
+    check('PHT: за пару выданы рамка и обложка', afterDuoWeek.data.shop.cosmetics.find((x) => x.id === 'frame_duo').owned === true && afterDuoWeek.data.trophies.items.find((x) => x.id === 'duo_pulse')?.unlocked === true);
 
     const adminDenied = await alice.get('/api/admin/pht');
     check('PHT: обычный пользователь не видит админскую экономику', adminDenied.status === 403 || adminDenied.status === 401);

@@ -97,7 +97,17 @@ function routeFromStartParam(value) {
     return '/feed';
   }
 
-  if (/^(likes|chats|me|feed)$/i.test(raw)) return `/${raw.toLowerCase()}`;
+  if (/^duo_/i.test(raw)) {
+    try {
+      localStorage.setItem('parahub.duoCode', raw.slice(4).trim().toUpperCase());
+    } catch {
+      /* ignore */
+    }
+    return '/pulse';
+  }
+
+  if (/^duo$/i.test(raw)) return '/pulse';
+  if (/^(likes|chats|me|feed|pulse)$/i.test(raw)) return `/${raw.toLowerCase()}`;
 
   // Seed profile ids look like u_alisa; also accept the u/alisa shorthand.
   if (/^u\/[A-Za-z0-9_-]+$/.test(raw)) return `/u/${encodeURIComponent(raw.slice(2))}`;

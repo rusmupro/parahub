@@ -17,6 +17,16 @@ import { openShareSheet } from '../share.js';
 import { presenceHtml } from '../presence.js';
 import { sharedInterests } from '../compatibility.js';
 
+const PHT_COVERS = {
+  first_beat: '№ 01 · Первый удар',
+  three_day_streak: '№ 02 · Три дня',
+  week_of_pulse: '№ 03 · Неделя на пульсе',
+  perfect_rhythm: '№ 04 · Идеальный ритм',
+  author_of_issue: '№ 05 · Автор выпуска',
+  first_invite: '№ 06 · Пригласил своего',
+  duo_pulse: '№ 07 · Двойной пульс',
+};
+
 /** Sound preference survives card switches and starts enabled on every visit. */
 let soundOn = true;
 
@@ -242,7 +252,7 @@ export async function renderFeed(root) {
     const videoVerified = video?.moderationStatus === 'approved';
     const demo = Boolean(user.isDemo);
     const pht = user.cosmetics || {};
-    const frame = ['frame_sunset', 'frame_neon'].includes(pht.frame) ? ` card--${pht.frame}` : '';
+    const frame = ['frame_sunset', 'frame_neon', 'frame_duo'].includes(pht.frame) ? ` card--${pht.frame}` : '';
     const highlight = pht.highlight === 'highlight_gold' ? ' has-pht-highlight' : '';
     const phtBadge =
       pht.badge === 'badge_spark'
@@ -251,6 +261,7 @@ export async function renderFeed(root) {
           ? ` <span class="pht-name-badge" title="Бейдж PHT «Сердце»">${icon('heart')} Сердце</span>`
           : '';
     const boostBadge = user.boostActive ? ` <span class="pht-boost-badge" title="Анкета поднята за PHT">${icon('sparkles')} В топе</span>` : '';
+    const coverBadge = pht.cover ? ` <span class="pht-cover-badge" title="Коллекционная обложка PHT">${esc(PHT_COVERS[pht.cover] || 'Сезонный выпуск')}</span>` : '';
 
     const node = el(`
       <article class="card is-hints-hidden${own ? ' is-own' : ''}${frame}${highlight}" data-user="${esc(user.id)}">
@@ -292,7 +303,7 @@ export async function renderFeed(root) {
         <div class="card__info">
           ${own ? `<span class="card__own">${icon('user')}твоя анкета</span>` : ''}
           <div class="card__head">
-            <h2 class="card__name">${esc(user.name)}, ${esc(user.age)}${demo ? ` <span class="demo-badge" title="Демонстрационная анкета: лицензированное стоковое видео, не реальный пользователь">Демо-анкета</span>` : videoVerified ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}${boostBadge}${phtBadge}</h2>
+            <h2 class="card__name">${esc(user.name)}, ${esc(user.age)}${demo ? ` <span class="demo-badge" title="Демонстрационная анкета: лицензированное стоковое видео, не реальный пользователь">Демо-анкета</span>` : videoVerified ? ` <span class="verified-video" title="Видео-визитка прошла проверку">${icon('check')} Видео проверено</span>` : ''}${boostBadge}${phtBadge}${coverBadge}</h2>
             <button class="card__fold" type="button" data-action="toggle-info" aria-expanded="true" aria-label="Свернуть описание">
               <span class="card__fold-word">Свернуть</span>
               <span class="card__fold-icon" aria-hidden="true">${icon('back')}</span>

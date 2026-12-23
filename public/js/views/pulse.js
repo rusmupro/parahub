@@ -139,6 +139,134 @@ function ledgerRows(rows) {
     .join('')}</div>`;
 }
 
+function seasonBlock(data) {
+  const season = data.season;
+  return `<section class="pht-season">
+    ${sectionHead(`СЕЗОННЫЙ ВЫПУСК <span class="pht-slash">/</span> ${esc(season.issue)}`, `${esc(season.theme.title)}<em>.</em>`, 'до понедельника')}
+    <p class="pht-season__lead">${esc(season.theme.subtitle)}</p>
+    <div class="pht-season__tasks">
+      ${season.tasks.map((task, index) => `<article class="pht-season-task${task.claimed ? ' is-claimed' : ''}">
+        <div class="pht-season-task__no">${String(index + 1).padStart(2, '0')}</div>
+        <div class="pht-season-task__body">
+          <div><h3>${esc(task.title)}</h3><p>${esc(task.description)}</p></div>
+          <span class="pht-season-task__state">${task.claimed ? `+${task.reward} PHT получено` : `${task.progress} / ${task.target}`}</span>
+          <div class="pht-season-task__line"><i style="width:${Math.round((task.progress / task.target) * 100)}%"></i></div>
+        </div>
+      </article>`).join('')}
+    </div>
+    <div class="pht-season__bonus${season.bonus.claimed ? ' is-claimed' : ''}">
+      <b>${season.bonus.claimed ? 'Сезон закрыт' : 'Все три задания'}</b>
+      <span>${season.bonus.claimed ? 'Коллекционная обложка уже в твоей коллекции' : `+${season.bonus.reward} PHT и коллекционная обложка`}</span>
+    </div>
+  </section>`;
+}
+
+function duoBlock(data) {
+  const duo = data.duo;
+  let inner = '';
+  if (!duo) {
+    inner = `<div class="pht-duo__empty"><p>Семь дружных дней по 15 PHT вдвоём. Каждый закрытый день — <b>+10 PHT</b> обоим, а за семь дней — ещё <b>+100 PHT</b> и общая рамка «Двойной пульс».</p></div>
+      <button class="pht-btn pht-btn--claim pht-btn--wide" type="button" data-duo-invite><span>Создать приглашение</span><b>→</b></button>`;
+  } else if (duo.status === 'pending') {
+    inner = `<div class="pht-duo__invite">
+        <span class="pht-kicker">КОД ПРИГЛАШЕНИЯ</span>
+        <input class="pht-duo__code" type="text" readonly value="${esc(duo.inviteCode || '')}" aria-label="Код приглашения" id="pht-duo-code" />
+        <p>Отправь другу ссылку или код. Когда он откроет её в Telegram и войдёт, ваша пара начнётся.</p>
+        <div class="pht-duo__actions">
+          <button class="pht-btn" type="button" data-duo-copy>Скопировать ссылку</button>
+          <button class="pht-btn" type="button" data-duo-share>Поделиться в Telegram ↗</button>
+        </div>
+        <button class="pht-text-btn" type="button" data-duo-cancel>Отменить приглашение</button>
+      </div>`;
+  } else {
+    const active = duo.status === 'active';
+    const completed = duo.status === 'completed';
+    inner = `<div class="pht-duo__partner">
+        <div><span class="pht-kicker">${duo.creator ? 'ТВОЙ НАПАРНИК' : 'ТЫ В ПАРЕ С'}</span><h3>${esc(duo.partner?.name || 'Друг')}${!duo.creator ? ` <em>тебя пригласил(а)</em>` : ''}</h3></div>
+        <div class="pht-duo__score"><b>${duo.successfulDays}</b><span>/ ${duo.requiredDays} дней</span></div>
+      </div>
+      <div class="pht-duo__today"><span>Сегодня: ты <b>${duo.today?.mine || 0}/${duo.target}</b></span><span>${esc(duo.partner?.name || 'Партнёр')} <b>${duo.today?.partner || 0}/${duo.target}</b></span></div>
+      <div class="pht-duo__dots">${Array.from({ length: duo.requiredDays }, (_, i) => `<span class="${i < duo.successfulDays ? 'is-done' : ''}">${i + 1}</span>`).join('')}</div>
+      <p class="pht-duo__note">${completed ? 'Семь дней вместе — Pair-рамка твоя. Красивый финиш!' : active ? `До закрытия пары осталось ${Math.max(0, Math.ceil((duo.expiresAt - Date.now()) / 86400000))} дн. Успейте набрать по ${duo.target} PHT в один день.` : 'Окно из десяти дней закончилось. Можно начать новую пару.'}</p>
+      ${!active ? '<button class="pht-btn" type="button" data-duo-invite>Начать новую пару</button>' : ''}`;
+  }
+  return `<section class="pht-duo${duo?.status === 'completed' ? ' is-complete' : ''}">
+    ${sectionHead('СОВМЕСТНАЯ ПОЛОСА <span class="pht-slash">/</span> ПАРНЫЙ ПУЛЬС', 'Вдвоём <em>ритмичнее.</em>', '7 дней · 10 дней на попытку')}
+    ${inner}
+  </section>`;
+}
+
+function trophiesBlock(data) {
+  const trophies = data.trophies;
+  return `<section class="pht-trophies">
+    ${sectionHead(`КОЛЛЕКЦИЯ <span class="pht-slash">/</span> ОБЛОЖКИ`, 'Твои <em>выпуски.</em>', `открыто ${trophies.total} из ${trophies.items.length}`)}
+    <div class="pht-cover-grid">
+      ${trophies.items.map((item) => `<article class="pht-trophy${item.unlocked ? ' is-open' : ''}${item.featured ? ' is-featured' : ''}">
+        <div class="pht-trophy__art"><span class="pht-trophy__issue">№ ${esc(item.issue)}</span><b>${esc(item.title.split(' ')[0])}</b><i>${item.unlocked ? 'PARAHUB' : 'закрыто'}</i></div>
+        <h3>${esc(item.title)}</h3>
+        <p>${esc(item.description)}</p>
+        ${item.unlocked && item.editable ? (item.featured
+          ? `<button class="pht-text-btn" type="button" data-cover-feature="">Убрать с анкеты</button>`
+          : `<button class="pht-btn" type="button" data-cover-feature="${esc(item.id)}">На анкету</button>`) : item.featured ? '<span class="pht-trophy__on">На твоей анкете</span>' : ''}
+      </article>`).join('')}
+    </div>
+  </section>`;
+}
+
+function telegramBlock(data) {
+  const tg = data.telegram;
+  return `<section class="pht-tg">
+    <div class="pht-tg__head"><span class="pht-kicker">ТЕЛЕГРАМ-ДИСПЕТЧЕР</span><span class="pht-tg__status">${tg.linked ? 'бот на связи' : 'бот ждёт'}</span></div>
+    <h2>Напоминай <em>мне.</em></h2>
+    <p>${esc(tg.note)}</p>
+    ${tg.linked
+      ? `<div class="pht-tg__controls"><label>Время напоминания
+            <select class="pht-tg__hour" data-tg-hour>${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === tg.hour ? ' selected' : ''}>${String(h).padStart(2, '0')}:00 МСК</option>`).join('')}</select></label>
+          <button class="pht-btn ${tg.enabled ? '' : 'pht-btn--claim'}" type="button" data-tg-toggle>${tg.enabled ? 'Выключить' : 'Включить напоминания'}</button>
+        </div>`
+      : `<a class="pht-btn pht-btn--claim pht-tg__open" href="${esc(tg.botLink)}" target="_blank" rel="noopener">Открыть бота →</a><p class="pht-muted pht-tg__hint">Войди в PARAHUB через Telegram — тогда бот узнает твою анкету и сможет присылать пульс дня.</p>`}
+  </section>`;
+}
+
+function boardBlock(data) {
+  if (!data.board?.length) return '';
+  return `<section class="pht-board">
+    ${sectionHead('ПУЛЬС НЕДЕЛИ <span class="pht-slash">/</span> ЖИВАЯ ЛЕНТА', 'Лучшие <em>ритмы.</em>', 'реальные участники')}
+    <div class="pht-board__rows">${data.board.map((row, index) => `<div class="pht-board__row"><span class="pht-board__place">${String(index + 1).padStart(2, '0')}</span><b>${esc(row.name || 'Участник')}</b><strong>+${n(row.earned)} PHT</strong></div>`).join('')}</div>
+  </section>`;
+}
+
+async function sharePulseResult(type, data) {
+  const params = new URLSearchParams({ type });
+  if (type === 'rhythm') {
+    params.set('hits', data.rhythm.hits);
+    params.set('total', data.rhythm.total);
+    params.set('reward', data.rhythm.reward);
+  } else {
+    params.set('streak', data.streak.current);
+  }
+  const refLink = `https://t.me/parahub_app?startapp=ref_${encodeURIComponent(data.shareCode || '')}`;
+  const text = type === 'rhythm'
+    ? `Поймал(а) ${data.rhythm.hits} из ${data.rhythm.total} ударов в «Ритме PHT» и заработал(а) +${data.rhythm.reward} PHT. Повторишь ритм?`
+    : `Моя серия в «Пульсе PARAHUB» — ${data.streak.current} дней подряд. Присоединяйся!`;
+  const mediaUrl = `${location.origin}/api/pht/share-card.png?${params}`;
+  const telegram = window.Telegram?.WebApp;
+  try {
+    if (telegram?.shareToStory) {
+      telegram.shareToStory(mediaUrl, { text, widget_link: { url: refLink, name: 'Открыть Пульс PARAHUB' } });
+      return;
+    }
+    if (navigator.share) {
+      await navigator.share({ title: 'Пульс PARAHUB', text, url: refLink });
+      return;
+    }
+    await navigator.clipboard.writeText(`${text}\n${refLink}`);
+    toast('Текст и ссылка скопированы — вставь в Telegram', 'ok');
+  } catch (error) {
+    if (error?.name !== 'AbortError') toast('Не получилось поделиться — попробуй ещё раз', 'error');
+  }
+}
+
 export async function renderPulse(root) {
   root.innerHTML = `
     <section class="screen screen--pulse">
@@ -220,12 +348,15 @@ export async function renderPulse(root) {
           ${data.daily.charged ? '<span>Пульс дня заряжен</span><b>✓</b>' : '<span>Зарядить пульс дня</span><b>+5 PHT <i>→</i></b>'}
         </button>
         ${activeBoost ? `<p class="pht-boost-active"><span>★</span> Анкета в топе ещё ${until(data.boostUntil)}</p>` : ''}
+        ${data.daily.charged && data.streak.current > 0 ? `<button class="pht-share-link" type="button" data-share="streak">Поделиться серией в Telegram <span>↗</span></button>` : ''}
       </section>
 
       ${sectionHead('ПОЛОСА 01 <span class="pht-slash">/</span> ЕЖЕДНЕВНО', 'Задания <em>дня</em>', 'сброс в 00:00 МСК')}
       <div class="pht-quests">
         ${q.filter((quest) => quest.id !== 'daily').map((quest) => questCard(quest, data)).join('')}
       </div>
+
+      ${seasonBlock(data)}
 
       <section class="pht-game">
         <div class="pht-game__head">
@@ -241,8 +372,10 @@ export async function renderPulse(root) {
           <div class="pht-rhythm__heart">${phtSigil()}</div>
           <span class="pht-rhythm__hint" data-role="rhythm-hint">${game ? 'Приготовься…' : gameDone ? `Поймано ${data.rhythm.hits} из ${data.rhythm.total} · +${data.rhythm.reward} PHT` : 'Один удар — одно нажатие'}</span>
         </div>
-        ${gameDone ? `<p class="pht-rhythm__done">Сегодняшний раунд пройден. Следующий — завтра.</p>` : `<button class="pht-btn pht-btn--wide" type="button" data-action="play"${game ? ' disabled' : ''}>${game ? '<span>Лови ритм…</span>' : '<span>Начать раунд</span><b>→</b>'}</button>`}
+        ${gameDone ? `<p class="pht-rhythm__done">Сегодняшний раунд пройден. Следующий — завтра.</p><button class="pht-btn pht-btn--wide pht-btn--share" type="button" data-share="rhythm"><span>Поделиться результатом</span><b>↗</b></button>` : `<button class="pht-btn pht-btn--wide" type="button" data-action="play"${game ? ' disabled' : ''}>${game ? '<span>Лови ритм…</span>' : '<span>Начать раунд</span><b>→</b>'}</button>`}
       </section>
+
+      ${duoBlock(data)}
 
       <section class="pht-bonus">
         <span class="pht-bonus__stamp">+${data.bonus.referral.reward}<small>PHT</small></span>
@@ -291,6 +424,10 @@ export async function renderPulse(root) {
         </div>
       </section>
 
+      ${trophiesBlock(data)}
+
+      ${boardBlock(data)}
+
       <section class="pht-gifts-received">
         ${sectionHead('ПОЛОСА 04 <span class="pht-slash">/</span> ПОДАРКИ', 'Тебе <em>передали.</em>', 'от других пользователей')}
         ${
@@ -301,6 +438,8 @@ export async function renderPulse(root) {
             : `<p class="pht-muted pht-gifts-empty">Пока никого. Открывай чужую анкету и жми <b>«Подарить за PHT»</b> — подарок появится у человека на этой полосе.</p>`
         }
       </section>
+
+      ${telegramBlock(data)}
 
       <details class="pht-ledger">
         <summary><span>Архив операций</span><span>${data.ledger.length} записей</span></summary>
@@ -420,6 +559,70 @@ export async function renderPulse(root) {
         }),
       ),
     );
+
+    body.querySelectorAll('[data-share]').forEach((button) =>
+      button.addEventListener('click', () => void sharePulseResult(button.dataset.share, data)),
+    );
+
+    body.querySelector('[data-duo-invite]')?.addEventListener('click', (event) =>
+      busy(event.currentTarget, async () => {
+        const duo = await api.post('/api/pht/duo/invite', {});
+        toast('Приглашение в «Парный пульс» создано', 'ok');
+        data = { ...data, duo };
+        paint();
+      }),
+    );
+    body.querySelector('[data-duo-copy]')?.addEventListener('click', async (event) => {
+      const link = data.duo?.link || data.duo?.telegramLink || '';
+      try {
+        await navigator.clipboard.writeText(link);
+        toast('Ссылка-приглашение скопирована', 'ok');
+      } catch {
+        toast('Не удалось скопировать — выдели код и отправь вручную', 'error');
+      }
+      event.currentTarget.blur();
+    });
+    body.querySelector('[data-duo-share]')?.addEventListener('click', () => {
+      const link = data.duo?.link || data.duo?.telegramLink || '';
+      const text = `Приглашаю тебя в «Парный пульс» PARAHUB — семь дней по 15 PHT вдвоём. Открой приглашение: ${link}`;
+      const telegram = window.Telegram?.WebApp;
+      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+      if (telegram?.openTelegramLink) telegram.openTelegramLink(shareUrl);
+      else window.open(shareUrl, '_blank', 'noopener');
+    });
+    body.querySelector('[data-duo-cancel]')?.addEventListener('click', (event) =>
+      busy(event.currentTarget, async () => {
+        await api.post('/api/pht/duo/cancel', {});
+        toast('Приглашение отменено', 'ok');
+        await refresh();
+      }),
+    );
+    body.querySelectorAll('[data-cover-feature]').forEach((button) =>
+      button.addEventListener('click', () =>
+        busy(button, async () => {
+          const itemId = button.dataset.coverFeature || null;
+          await api.post('/api/pht/trophies/feature', { itemId });
+          toast(itemId ? 'Обложка теперь на твоей анкете' : 'Обложка убрана с анкеты', 'ok');
+          await refresh();
+        }),
+      ),
+    );
+    body.querySelector('[data-tg-toggle]')?.addEventListener('click', (event) =>
+      busy(event.currentTarget, async () => {
+        const result = await api.post('/api/pht/telegram', { enabled: !data.telegram.enabled, hour: Number(data.telegram.hour) });
+        data.telegram = result;
+        toast(result.enabled ? 'Напоминания в Telegram включены' : 'Напоминания выключены', 'ok');
+        await refresh();
+      }),
+    );
+    body.querySelector('[data-tg-hour]')?.addEventListener('change', (event) =>
+      busy(event.currentTarget, async () => {
+        const result = await api.post('/api/pht/telegram', { enabled: data.telegram.enabled, hour: Number(event.currentTarget.value) });
+        data.telegram = result;
+        toast(`Время напоминания: ${String(result.hour).padStart(2, '0')}:00 МСК`, 'ok');
+        await refresh();
+      }),
+    );
   }
 
   async function finishRound() {
@@ -488,6 +691,36 @@ export async function renderPulse(root) {
     });
   }
 
+  const queryDuo = new URLSearchParams(location.search).get('duo');
+  let incomingDuo = queryDuo;
+  if (!incomingDuo) {
+    try {
+      incomingDuo = localStorage.getItem('parahub.duoCode');
+    } catch {
+      incomingDuo = null;
+    }
+  }
+  if (incomingDuo) {
+    try {
+      const result = await api.post('/api/pht/duo/accept', { code: incomingDuo });
+      data = result.state;
+      toast(`Парный пульс с ${result.duo?.partner?.name || 'другом'} начался`, 'ok');
+    } catch (error) {
+      toast(error.message || 'Приглашение не сработало', 'error');
+    }
+    try {
+      localStorage.removeItem('parahub.duoCode');
+    } catch {
+      /* ignore */
+    }
+    try {
+      const next = new URL(location.href);
+      next.searchParams.delete('duo');
+      history.replaceState(null, '', next.pathname + next.search + next.hash);
+    } catch {
+      /* ignore */
+    }
+  }
   await refresh(false);
   return () => {
     disposed = true;

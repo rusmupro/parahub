@@ -14,6 +14,7 @@ import {
 } from './adminData.js';
 import { botToken, telegramApiBase, call, softCall } from './telegramApi.js';
 import { notifyModerationResult } from './notifications.js';
+import { handlePulseBotCommand } from './pulseTelegram.js';
 
 const POLL_TIMEOUT_MS = 25_000;
 
@@ -821,6 +822,8 @@ export async function handleTelegramAdminUpdate(update) {
     });
     return;
   }
+
+  if (await handlePulseBotCommand({ command, tokens, telegramUser, chatId })) return;
 
   if (!linked) {
     if (command === '/start' || command === '/help') {

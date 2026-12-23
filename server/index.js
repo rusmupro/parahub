@@ -304,6 +304,13 @@ async function handle(req, res) {
 
   // Public landing lives at /, the SPA itself lives at /app (hash routes inside).
   const isAppPath = pathname === '/app' || pathname === '/app/' || pathname.startsWith('/app/');
+  if (pathname === '/download' || pathname === '/download/') {
+    const downloadPage = path.join(config.publicDir, 'download', 'index.html');
+    if (fs.existsSync(downloadPage)) {
+      await sendFile(req, res, downloadPage, { cacheControl: 'no-cache' });
+      return;
+    }
+  }
   const staticPath = resolveInside(config.publicDir, pathname === '/' ? '/landing.html' : pathname);
   if (staticPath && fs.existsSync(staticPath) && fs.statSync(staticPath).isFile()) {
     // no-cache keeps the SPA honest while the prototype is being edited

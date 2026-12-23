@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.55.0] — 2026-12-23
+
+### Видимая загрузка Android APK на сайте
+
+- В hero и финальном CTA лендинга добавлена жёлтая кнопка «Скачать APK для Android», в футер — ссылка на загрузку. 
+- Добавлена отдельная страница `/download/` в журнальном стиле PARAHUB: большой CTA, сведения о версии 1.0.0/Android 8+/размере, инструкция из четырёх шагов, SHA-256, ссылки на AAB/debug для разработчика. Подключена Яндекс Метрика.
+- Сервер отдаёт `/download` и `/download/` как страницу, а `.apk`/`.aab` — с `Content-Disposition: attachment`; для APK MIME `application/vnd.android.package-archive`.
+- FAQ и JSON-LD дополнены информацией об Android-приложении; `/css/download.css` добавлен в app-shell, service worker v78.
+
 ## [1.54.0] — 2026-12-23
 
 ### Нативные приложения iOS и Android

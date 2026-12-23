@@ -37,6 +37,8 @@ const MIME = {
   '.m4a': 'audio/mp4',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
+  '.apk': 'application/vnd.android.package-archive',
+  '.aab': 'application/octet-stream',
 };
 
 export function mimeFor(filePath) {
@@ -115,6 +117,10 @@ export async function sendFile(req, res, filePath, { cacheControl = 'public, max
   if (!stat.isFile()) throw notFound();
 
   const type = mimeFor(filePath);
+  const extension = path.extname(filePath).toLowerCase();
+  const attachmentHeaders = extension === '.apk' || extension === '.aab'
+    ? { 'Content-Disposition': `attachment; filename="${path.basename(filePath)}"` }
+    : {};
   const range = req.headers.range;
   const etag = `"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}"`;
 
@@ -143,6 +149,7 @@ export async function sendFile(req, res, filePath, { cacheControl = 'public, max
         'Accept-Ranges': 'bytes',
         ETag: etag,
         'Cache-Control': cacheControl,
+        ...attachmentHeaders,
       });
       if (req.method === 'HEAD') return res.end();
       await pipeline(fs.createReadStream(filePath, { start, end }), res);
@@ -156,6 +163,7 @@ export async function sendFile(req, res, filePath, { cacheControl = 'public, max
     'Accept-Ranges': 'bytes',
     ETag: etag,
     'Cache-Control': cacheControl,
+    ...attachmentHeaders,
   });
   if (req.method === 'HEAD') return res.end();
   await pipeline(fs.createReadStream(filePath), res);

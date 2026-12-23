@@ -58,6 +58,7 @@
     <link rel="stylesheet" href="/css/landing.css" />
     <link rel="stylesheet" href="/css/showcase.css" />
     <link rel="stylesheet" href="/css/download.css" />
+    <link rel="stylesheet" href="/css/motion.css" />
     <link rel="stylesheet" href="/css/pwa-install.css" />
   </head>
   <body>
@@ -97,7 +98,7 @@
 
     <main id="content">
       <!-- HERO -->
-      <section class="hero wrap" aria-labelledby="hero-title">
+      <section class="hero wrap" aria-labelledby="hero-title" data-motion="hero">
         <p class="kicker reveal">живые видео о тебе, деле и чувствах</p>
         <h1 class="hero__title" id="hero-title">
           <span class="hero__sans reveal">Настоящее</span>
@@ -126,8 +127,8 @@
             </a>
             <ul class="hero__notes reveal" style="--d: 150ms">
               <li><b>0 ₽</b><span>смотреть и лайкать</span></li>
-              <li><b>7 дней</b><span>PARAHUB+ в подарок</span></li>
-              <li><b>10 сек</b><span>и ты в кадре</span></li>
+              <li><b data-motion-count="7" data-motion-suffix=" дней">7 дней</b><span>PARAHUB+ в подарок</span></li>
+              <li><b data-motion-count="10" data-motion-suffix=" сек">10 сек</b><span>и ты в кадре</span></li>
             </ul>
           </div>
 
@@ -274,9 +275,9 @@
           </div>
           <p class="showcase__reel-note reveal">На кадрах — демо-персонажи. О своём деле ты рассказываешь сам(а).</p>
 
-          <div class="showcase__meter reveal" aria-label="Инфографика: формула одного кадра">
+          <div class="showcase__meter reveal" aria-label="Формула одного кадра: три смысла видео">
             <div class="showcase__meter-copy">
-              <span class="showcase__meter-kicker">инфографика · формула кадра</span>
+              <span class="showcase__meter-kicker">формула кадра</span>
               <h3>Одно видео.<br /><em>Три смысла.</em></h3>
               <div class="showcase__formula">
                 <div class="showcase__formula-bar" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -316,7 +317,7 @@
       </section>
 
       <!-- MANIFESTO -->
-      <section class="manifesto wrap" id="manifest" aria-labelledby="manifesto-title">
+      <section class="manifesto wrap" id="manifest" aria-labelledby="manifesto-title" data-motion="manifesto">
         <div class="label reveal"><span>01</span> манифест</div>
         <h2 class="manifesto__quote reveal" id="manifesto-title">
           Ты — не промпт.<br />
@@ -336,7 +337,7 @@
       </section>
 
       <!-- RULES -->
-      <section class="rules wrap" id="rules" aria-labelledby="rules-title">
+      <section class="rules wrap" id="rules" aria-labelledby="rules-title" data-motion="rules">
         <div class="label reveal"><span>02</span> правила</div>
         <h2 class="rules__title reveal" id="rules-title">Три вещи, которые здесь <span class="serif">по-настоящему.</span></h2>
 
@@ -363,7 +364,7 @@
 
         <div class="ticket reveal">
           <div class="ticket__stub">
-            <b>7</b>
+            <b data-motion-count="7">7</b>
             <span>дней<br />в подарок</span>
           </div>
           <div class="ticket__body">
@@ -376,7 +377,7 @@
       </section>
 
       <!-- HOW IT WORKS -->
-      <section class="steps" id="how" aria-labelledby="steps-title">
+      <section class="steps" id="how" aria-labelledby="steps-title" data-motion="steps">
         <div class="wrap">
           <div class="label label--ink reveal"><span>03</span> как это работает</div>
           <h2 class="steps__title reveal" id="steps-title">Три шага —<br /><span class="serif">и ты уже в кадре.</span></h2>
@@ -644,7 +645,7 @@
       </section>
 
       <!-- FINAL CTA -->
-      <section class="final" aria-labelledby="final-title">
+      <section class="final" aria-labelledby="final-title" data-motion="final">
         <img class="final__mark" src="/img/logo-mark.svg" alt="" aria-hidden="true" />
         <div class="wrap final__in">
           <div class="label label--ink reveal"><span>07</span> твой ход</div>

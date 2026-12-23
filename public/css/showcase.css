@@ -483,9 +483,9 @@
 .showcase__formula-bar i:nth-child(2) { width: 40%; background: var(--yellow); }
 .showcase__formula-bar i:nth-child(3) { width: 30%; background: var(--tomato); }
 
-.showcase.is-live .showcase__formula-bar i:nth-child(1) { animation: showcase-grow 10s linear infinite; }
-.showcase.is-live .showcase__formula-bar i:nth-child(2) { animation: showcase-grow 10s linear infinite; animation-delay: 0s; }
-.showcase.is-live .showcase__formula-bar i:nth-child(3) { animation: showcase-grow 10s linear infinite; animation-delay: 0s; }
+.showcase.is-live .showcase__formula-bar i:nth-child(1) { animation: showcase-grow-a 10s linear infinite; }
+.showcase.is-live .showcase__formula-bar i:nth-child(2) { animation: showcase-grow-b 10s linear infinite; }
+.showcase.is-live .showcase__formula-bar i:nth-child(3) { animation: showcase-grow-c 10s linear infinite; }
 
 .showcase__formula-labels {
   display: grid;
@@ -503,9 +503,37 @@
 .showcase__formula-labels b { display: block; font-family: var(--font-display); font-size: 11px; font-weight: 850; }
 .showcase__formula-labels span { display: block; margin-top: 2px; font-family: var(--font-serif); font-size: 12px; font-style: italic; line-height: 1.2; }
 
-@keyframes showcase-grow {
+.showcase.is-live .showcase__formula-labels div:nth-child(1) { animation: showcase-phase-a 10s linear infinite; }
+.showcase.is-live .showcase__formula-labels div:nth-child(2) { animation: showcase-phase-b 10s linear infinite; }
+.showcase.is-live .showcase__formula-labels div:nth-child(3) { animation: showcase-phase-c 10s linear infinite; }
+
+/* 0–3 с: кто ты → 3–7 с: что умеешь → 7–10 с: что ищешь */
+@keyframes showcase-grow-a {
   0% { transform: scaleX(0); }
-  82%, 100% { transform: scaleX(1); }
+  30%, 100% { transform: scaleX(1); }
+}
+@keyframes showcase-grow-b {
+  0%, 30% { transform: scaleX(0); }
+  70%, 100% { transform: scaleX(1); }
+}
+@keyframes showcase-grow-c {
+  0%, 70% { transform: scaleX(0); }
+  100% { transform: scaleX(1); }
+}
+
+@keyframes showcase-phase-a {
+  0%, 29.9% { opacity: 1; translate: 0 -1px; }
+  30%, 100% { opacity: 0.42; translate: 0 0; }
+}
+@keyframes showcase-phase-b {
+  0%, 29.9% { opacity: 0.42; translate: 0 0; }
+  30%, 69.9% { opacity: 1; translate: 0 -1px; }
+  70%, 100% { opacity: 0.42; translate: 0 0; }
+}
+@keyframes showcase-phase-c {
+  0%, 69.9% { opacity: 0.42; translate: 0 0; }
+  70%, 99.9% { opacity: 1; translate: 0 -1px; }
+  100% { opacity: 0.42; translate: 0 0; }
 }
 
 .showcase__dial {
@@ -706,11 +734,13 @@
 @media (prefers-reduced-motion: reduce) {
   .showcase__ticker-track,
   .showcase__dial::before,
-  .showcase__dial-progress,
-  .showcase__formula-bar i,
-  .showcase-case__live i {
+    .showcase__dial-progress,
+    .showcase__formula-bar i,
+    .showcase__formula-labels div,
+    .showcase-case__live i {
     animation: none !important;
   }
   .showcase__dial-progress { stroke-dashoffset: 0; }
   .showcase__formula-bar i { transform: scaleX(1); }
+  .showcase__formula-labels div { opacity: 1; translate: 0 0; }
 }

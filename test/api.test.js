@@ -862,6 +862,70 @@ async function main() {
         Boolean(adminOverview.data.telegram?.botUsername),
     );
 
+    const smmDenied = await bob.get('/api/admin/smm');
+    const smmOverview = await alice.get('/api/admin/smm');
+    check(
+      'SMM-студия закрыта для не-администратора и отдаёт площадки владельцу',
+      smmDenied.status === 403 &&
+        smmOverview.status === 200 &&
+        smmOverview.data.connections?.map((item) => item.id).join(',') === 'telegram,vk,instagram' &&
+        Array.isArray(smmOverview.data.posts),
+      `${smmDenied.status}/${smmOverview.status}/${smmOverview.data.connections?.map((item) => item.id).join(',')}`,
+    );
+    check(
+      'без токенов и прав бота площадки не считаются готовыми, но подсказывают что нужно',
+      smmOverview.data.connections?.every((item) => item.ready === false) &&
+        smmOverview.data.connections?.some((item) => /VK_SMM_TOKEN/.test(item.error)) &&
+        smmOverview.data.connections?.some((item) => /INSTAGRAM_ACCESS_TOKEN/.test(item.error)),
+      JSON.stringify(smmOverview.data.connections?.map((item) => ({ id: item.id, ready: item.ready, error: item.error }))),
+    );
+
+    const smmDraft = await alice.post('/api/admin/smm/drafts', {
+      text: '  Голосом надиктованный черновик PARAHUB  ',
+      mediaUrl: 'https://parahub.ru/img/og-cover.jpg',
+    });
+    check(
+      'SMM-черновик сохраняется и нормализует текст',
+      smmDraft.status === 201 &&
+        smmDraft.data.post?.status === 'draft' &&
+        smmDraft.data.post?.text === 'Голосом надиктованный черновик PARAHUB' &&
+        smmDraft.data.post?.mediaUrl === 'https://parahub.ru/img/og-cover.jpg',
+      JSON.stringify(smmDraft.data).slice(0, 300),
+    );
+    const smmWithDraft = await alice.get('/api/admin/smm');
+    check(
+      'сохранённый SMM-черновик возвращается в истории студии',
+      smmWithDraft.data.posts?.some((post) => post.id === smmDraft.data.post?.id && post.status === 'draft'),
+    );
+    const smmNoNetworks = await alice.post('/api/admin/smm/publish', {
+      text: 'Тестовый пост',
+      networks: [],
+    });
+    const smmNotConfiguredVk = await alice.post('/api/admin/smm/publish', {
+      text: 'Тестовый пост',
+      networks: ['vk'],
+    });
+    const smmTooLong = await alice.post('/api/admin/smm/publish', {
+      text: 'я'.repeat(2201),
+      networks: ['instagram'],
+    });
+    const smmEmpty = await alice.post('/api/admin/smm/drafts', { text: '   ' });
+    const smmBadMedia = await alice.post('/api/admin/smm/drafts', {
+      text: 'Некорректная медиа-ссылка',
+      mediaUrl: 'http://example.com/image.jpg',
+    });
+    check(
+      'SMM-публикация отклоняет пустой выбор, неподключённую площадку, длинный текст и неверные данные',
+      smmNoNetworks.status === 400 &&
+        smmNotConfiguredVk.status === 400 &&
+        /ВКонтакте не подключён/.test(smmNotConfiguredVk.data.message) &&
+        smmTooLong.status === 400 &&
+        /максимум 2200/.test(smmTooLong.data.message) &&
+        smmEmpty.status === 400 &&
+        smmBadMedia.status === 400,
+      JSON.stringify([smmNoNetworks.status, smmNotConfiguredVk.status, smmTooLong.status, smmEmpty.status, smmBadMedia.status]),
+    );
+
     const videoCandidate = new Client('video-candidate');
     const videoCandidateReg = await videoCandidate.post('/api/auth/register', registration(15));
     const videoCandidateId = videoCandidateReg.data.user?.id || '';

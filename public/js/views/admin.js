@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { esc, icon, toast } from '../ui.js';
 import { store, refreshMe } from '../store.js';
 import { navigate } from '../router.js';
+import { mountAdminSmm, stopAdminSmm } from './adminSmm.js';
 
 const STATUS_LABEL = { pending: 'На проверке', approved: 'Опубликована', rejected: 'Отклонена' };
 const VIDEO_STATUS_LABEL = { pending: 'На проверке', approved: 'Опубликовано', rejected: 'Отклонено' };
@@ -457,6 +458,7 @@ export async function renderAdmin(root) {
           ${data.admin?.expiresAt ? `<p class="admin-session">Доступ владельца подтверждён до ${esc(when(data.admin.expiresAt))}</p>` : ''}
         </div>
         <div class="admin-title__actions">
+          <button class="admin-btn" type="button" data-action="admin-smm-top">${icon('send')}SMM-студия</button>
           <button class="admin-btn" type="button" data-action="admin-refresh">${icon('refresh')}Обновить</button>
           <button class="admin-btn" type="button" data-action="admin-logout">${icon('logout')}Закрыть админку</button>
         </div>
@@ -472,6 +474,8 @@ export async function renderAdmin(root) {
         ${statCard('сообщений', s.messages.total, `медиа: ${s.messages.media}`)}
         ${statCard('обращений', s.feedback.total, `${s.feedback.unread} новых`, s.feedback.unread ? 'admin-stat--pending' : '')}
       </div>
+
+      <div data-role="admin-smm"></div>
 
       ${analyticsSection(data.analytics)}
 
@@ -578,6 +582,9 @@ export async function renderAdmin(root) {
     };
 
     body.querySelector('[data-action="admin-refresh"]')?.addEventListener('click', () => load(true));
+    body.querySelector('[data-action="admin-smm-top"]')?.addEventListener('click', () => {
+      body.querySelector('.admin-smm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     body.querySelector('[data-action="admin-logout"]')?.addEventListener('click', async () => {
       await api.post('/api/admin/lock', {}).catch(() => {});
       toast('Админка закрыта — в следующий раз спросим пароль');
@@ -714,6 +721,7 @@ export async function renderAdmin(root) {
         }
       });
     });
+    void mountAdminSmm(body.querySelector('[data-role="admin-smm"]'));
   }
 
   function showTelegramLink(result) {
@@ -761,5 +769,6 @@ export async function renderAdmin(root) {
   await load();
   return () => {
     alive = false;
+    stopAdminSmm();
   };
 }

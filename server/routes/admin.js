@@ -36,6 +36,7 @@ import {
   listPasskeys,
   removePasskey,
 } from '../webauthn.js';
+import { smmConnections, listSmmPosts, saveSmmDraft, publishSmmPost } from '../smm.js';
 
 function botUsername() {
   return process.env.TELEGRAM_BOT_USERNAME || 'parahub_app';
@@ -238,5 +239,39 @@ export function registerAdminRoutes(router) {
     const { admin } = requireAdminUnlocked(req, user);
     const promo = revokePromoCode(params.id, admin.id);
     sendJson(res, 200, { promo });
+  });
+
+  // SMM studio: the owner writes (or dictates) a post, chooses destinations
+  // and publishes through official Telegram / VK / Instagram APIs.
+  router.get('/api/admin/smm', async ({ req, res, user }) => {
+    requireAdminUnlocked(req, user);
+    sendJson(res, 200, {
+      connections: await smmConnections(),
+      posts: listSmmPosts(24),
+    });
+  });
+
+  router.post('/api/admin/smm/drafts', async ({ req, res, user }) => {
+    const { admin } = requireAdminUnlocked(req, user);
+    const body = await readJson(req);
+    const post = saveSmmDraft({
+      text: body.text,
+      mediaUrl: body.mediaUrl,
+      adminId: admin.id,
+    });
+    sendJson(res, 201, { post });
+  });
+
+  router.post('/api/admin/smm/publish', async ({ req, res, user }) => {
+    const { admin } = requireAdminUnlocked(req, user);
+    rateLimit(`admin-smm:${admin.id}`, { limit: 30, windowMs: 10 * 60_000 });
+    const body = await readJson(req);
+    const post = await publishSmmPost({
+      text: body.text,
+      networks: Array.isArray(body.networks) ? body.networks : [],
+      mediaUrl: body.mediaUrl,
+      adminId: admin.id,
+    });
+    sendJson(res, 200, { post });
   });
 }

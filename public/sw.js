@@ -1,5 +1,5 @@
 /* PARAHUB service worker: makes the app installable and lets the shell open offline. */
-const VERSION = 'parahub-shell-v64';
+const VERSION = 'parahub-shell-v65';
 const CACHE = `parahub-${VERSION}`;
 
 const APP_SHELL = [
@@ -27,6 +27,7 @@ const APP_SHELL = [
   '/js/telegram.js',
   '/js/ui.js',
   '/js/views/admin.js',
+  '/js/views/adminSmm.js',
   '/js/views/auth.js',
   '/js/views/chats.js',
   '/js/views/feed.js',

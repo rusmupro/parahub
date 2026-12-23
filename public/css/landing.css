@@ -3018,3 +3018,263 @@ main,
   font-style: normal;
   transform: translateY(-50%);
 }
+
+.content-page {
+  padding: 46px 0 64px;
+}
+
+.content-page > .content-hero,
+.content-page > .content-body,
+.content-page > .content-faq,
+.content-page > .content-cta,
+.content-page > .content-links,
+.content-page > .article-meta {
+  max-width: 860px;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.article-meta {
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.content-hero {
+  margin-bottom: 30px;
+}
+
+.content-hero h1 {
+  margin: 12px 0 16px;
+  font-family: var(--font-display);
+  font-size: clamp(38px, 7vw, 76px);
+  font-weight: 850;
+  line-height: 0.97;
+  letter-spacing: -0.045em;
+}
+
+.content-lead {
+  max-width: 780px;
+  margin: 0;
+  font-size: clamp(17px, 2vw, 21px);
+  line-height: 1.5;
+}
+
+.content-section {
+  margin: 0 0 26px;
+}
+
+.content-section h2 {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: clamp(25px, 3.2vw, 34px);
+  font-weight: 850;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.content-section p {
+  margin: 0 0 13px;
+  color: #27312d;
+  font-size: 16px;
+  line-height: 1.62;
+}
+
+.content-section a,
+.content-links a,
+.content-faq a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--teal);
+  text-underline-offset: 3px;
+}
+
+.content-section a:hover,
+.content-links a:hover {
+  color: var(--teal-strong, #077e7a);
+}
+
+.content-section > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 18px 0 4px;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 6px 6px 0 var(--teal);
+}
+
+.content-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding-left: 22px;
+  color: #27312d;
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+
+.content-list li::marker {
+  color: var(--teal-strong, #077e7a);
+  font-weight: 800;
+}
+
+.content-faq {
+  margin-top: 38px;
+  padding-top: 26px;
+  border-top: 2px solid var(--ink);
+}
+
+.content-faq > h2 {
+  margin: 8px 0 16px;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 850;
+}
+
+.content-faq details {
+  margin-bottom: 9px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--paper-hi);
+}
+
+.content-faq summary {
+  position: relative;
+  padding: 13px 44px 13px 15px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+}
+
+.content-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.content-faq summary::after {
+  position: absolute;
+  top: 50%;
+  right: 15px;
+  content: "+";
+  font-size: 23px;
+  transform: translateY(-50%);
+}
+
+.content-faq details[open] summary::after {
+  content: "−";
+}
+
+.content-faq details p {
+  margin: 0;
+  padding: 0 15px 15px;
+  color: #3d4843;
+  line-height: 1.55;
+}
+
+.content-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 36px;
+  padding: 20px;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  background: var(--yellow);
+  box-shadow: 6px 6px 0 var(--ink);
+}
+
+.content-cta b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 850;
+}
+
+.content-cta span {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.content-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 30px;
+  padding-top: 18px;
+  border-top: 2px solid var(--ink);
+  font-size: 14px;
+}
+
+.journal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.journal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border: 2px solid var(--ink);
+  border-radius: 17px;
+  background: var(--paper-hi);
+  box-shadow: 4px 4px 0 var(--teal);
+  color: var(--ink);
+  text-decoration: none;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.journal-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--teal);
+}
+
+.journal-card > span {
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.journal-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 850;
+  line-height: 1.1;
+  text-decoration: none;
+}
+
+.journal-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.journal-card i {
+  margin-top: auto;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+@media (max-width: 640px) {
+  .content-page {
+    padding: 30px 0 48px;
+  }
+
+  .content-cta .btn {
+    width: 100%;
+  }
+}

@@ -16,6 +16,7 @@ import { registerPushRoutes } from './routes/push.js';
 import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { findCityBySlug, renderCityPage, renderCitiesIndex, sitemapXml } from './cityPages.js';
 import { llmsTxt, llmsFullTxt } from './llms.js';
+import { renderContentPage } from './contentPages.js';
 import { db } from './db.js';
 import { videoView } from './serialize.js';
 import { startTelegramAdminBot } from './adminBot.js';
@@ -254,6 +255,19 @@ async function handle(req, res) {
     });
     res.end(req.method === 'HEAD' ? undefined : full ? llmsFullTxt() : llmsTxt());
     return;
+  }
+  {
+    const contentHtml = renderContentPage(pathname);
+    if (contentHtml) {
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'same-origin',
+      });
+      res.end(req.method === 'HEAD' ? undefined : contentHtml);
+      return;
+    }
   }
 
   // City landing pages are server-rendered from the landing template, so

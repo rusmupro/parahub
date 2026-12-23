@@ -91,12 +91,13 @@ function software(base) {
   };
 }
 
-function faq(base, idBase) {
+function faq(base, idBase, items = FAQ_ITEMS) {
   const pageBase = String(idBase || base).replace(/\/+$/, '');
+  if (!items.length) return null;
   return {
     '@type': 'FAQPage',
     '@id': `${pageBase}/#faq`,
-    mainEntity: FAQ_ITEMS.map((item) => ({
+    mainEntity: items.map((item) => ({
       '@type': 'Question',
       name: item.q,
       acceptedAnswer: { '@type': 'Answer', text: item.a },
@@ -121,7 +122,17 @@ function breadcrumbs(base, items, idBase) {
  * JSON-LD graph for the landing, city pages and the cities directory.
  * Only facts present on the visible page are included (no invented ratings).
  */
-export function buildSeoGraph({ canonical, page = 'home', city = null, cities = [] } = {}) {
+export function buildSeoGraph({
+  canonical,
+  page = 'home',
+  city = null,
+  cities = [],
+  title = '',
+  description = '',
+  article = null,
+  faqs = FAQ_ITEMS,
+  breadcrumbs: trail = null,
+} = {}) {
   const base = siteUrl();
   const pageUrl = canonical || `${base}/`;
   const graph = [organization(base), webSite(base), software(base)];
@@ -129,8 +140,9 @@ export function buildSeoGraph({ canonical, page = 'home', city = null, cities = 
     '@type': 'WebPage',
     '@id': `${pageUrl}#webpage`,
     url: pageUrl,
-    name: 'PARAHUB — живые видео-знакомства онлайн',
+    name: title || 'PARAHUB — живые видео-знакомства онлайн',
     description:
+      description ||
       'Живые видео-знакомства: 10 секунд видео с камеры вместо фото. Смотрите анкеты бесплатно, лайкайте и знакомьтесь. 18+.',
     isPartOf: { '@id': `${base}/#website` },
     primaryImageOfPage: { '@type': 'ImageObject', url: `${base}/img/og-cover.jpg` },
@@ -183,9 +195,30 @@ export function buildSeoGraph({ canonical, page = 'home', city = null, cities = 
       ),
     );
   } else {
+    if (article) {
+      graph.push({
+        '@type': 'Article',
+        '@id': `${pageUrl}#article`,
+        headline: title,
+        description,
+        image: `${base}/img/og-cover.jpg`,
+        datePublished: article.datePublished || '2026-12-23',
+        dateModified: article.dateModified || article.datePublished || '2026-12-23',
+        inLanguage: 'ru-RU',
+        articleSection: article.section || 'Знакомства и отношения',
+        author: { '@id': `${base}/#organization` },
+        publisher: { '@id': `${base}/#organization` },
+        mainEntityOfPage: { '@id': `${pageUrl}#webpage` },
+      });
+    }
     graph.push(meta);
+    if (Array.isArray(trail) && trail.length) {
+      meta.breadcrumb = { '@id': `${pageUrl}#breadcrumb` };
+      graph.push(breadcrumbs(base, trail, pageUrl));
+    }
   }
-  graph.push(faq(base, pageUrl));
+  const faqNode = faq(base, pageUrl, faqs);
+  if (faqNode) graph.push(faqNode);
   return { '@context': 'https://schema.org', '@graph': graph };
 }
 

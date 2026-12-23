@@ -59,7 +59,7 @@ export function citySlug(city) {
     .replace(/^-+|-+$/g, '');
 }
 
-function escapeHtml(value) {
+export function escapeHtml(value) {
   return String(value ?? '')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -107,7 +107,7 @@ function cityLinksHtml(cities, currentSlug = '') {
     .join('');
 }
 
-function applySeoHead(html, { canonical, schemaHtml }) {
+export function applySeoHead(html, { canonical, schemaHtml }) {
   const canonicalTag = `<link rel="canonical" href="${escapeHtml(canonical)}" />`;
   const robotsTag = '<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />';
   const urlTag = `<meta property="og:url" content="${escapeHtml(canonical)}" />`;
@@ -219,6 +219,15 @@ export function sitemapXml() {
     `${base}/`,
     `${base}/cities`,
     ...cityDirectory().map((city) => `${base}/city/${encodeURIComponent(city.slug)}`),
+    `${base}/znakomstva`,
+    `${base}/video-znakomstva`,
+    `${base}/lyubov`,
+    `${base}/journal`,
+    `${base}/journal/kak-nayti-partnera`,
+    `${base}/journal/kak-zapisat-video-vizitku`,
+    `${base}/journal/pervoe-svidanie-bezopasnost`,
+    `${base}/journal/kak-ponyat-seryoznost`,
+    `${base}/about`,
     `${base}/legal`,
   ];
   const body = urls

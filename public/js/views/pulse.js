@@ -6,6 +6,7 @@ import { openAuth } from './auth.js';
 
 const money = new Intl.NumberFormat('ru-RU');
 const when = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const issueDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(new Date());
 
 function n(value) {
   return money.format(Number(value) || 0);
@@ -20,62 +21,88 @@ function until(ts) {
   return rest ? `${hours} ч ${rest} мин` : `${hours} ч`;
 }
 
-function frameIcon() {
-  return `<span class="pht-token pht-token--small">${icon('pulse')}</span>`;
+/** The bespoke PHT emblem: PARAHUB's echo-heart crossed by a pulse line. */
+function phtSigil(extra = '') {
+  const heart = 'M12 20.7c-.66 0-1.3-.3-1.82-.78C6.4 16.4 2.6 13.02 2.6 8.76 2.6 5.7 4.9 3.5 7.8 3.5c1.63 0 3.24.8 4.2 2.06.96-1.26 2.57-2.06 4.2-2.06 2.9 0 5.2 2.2 5.2 5.26 0 4.26-3.8 7.64-7.58 11.16-.52.48-1.16.78-1.82.78Z';
+  return `<svg class="pht-sigil${extra ? ` ${extra}` : ''}" viewBox="0 0 24 24" aria-hidden="true">
+    <path class="pht-sigil__echo" d="${heart}" transform="translate(-1.35 -1.35)"/>
+    <path class="pht-sigil__heart" d="${heart}"/>
+    <path class="pht-sigil__beat" d="M4.35 12.05h3.15l1.25-3.15 2.75 6.1 1.35-2.95h3.55"/>
+  </svg>`;
 }
 
 function rewardChip(amount) {
-  return `<span class="pht-reward">+${n(amount)} PHT</span>`;
+  return `<span class="pht-reward">+${n(amount)} <small>PHT</small></span>`;
+}
+
+function sectionHead(kicker, title, aside = '') {
+  return `<div class="pht-section-title">
+    <div><span class="pht-kicker">${kicker}</span><h2>${title}</h2></div>
+    <span class="pht-aside">${aside}</span>
+  </div>`;
 }
 
 function questCard(quest, data) {
   const pct = Math.round((quest.progress / quest.target) * 100);
+  const numbers = { watch: '01', question: '02', video: '03' };
   let action = '';
   if (quest.claimed) {
-    action = `<span class="pht-claim pht-claim--done">${icon('check')} Получено +${n(quest.reward)} PHT</span>`;
+    action = `<span class="pht-claim pht-claim--done">✓ Получено +${n(quest.reward)} PHT</span>`;
   } else if (quest.ready) {
     action = `<button class="pht-btn pht-btn--claim" type="button" data-claim="${esc(quest.id)}">Забрать ${rewardChip(quest.reward)}</button>`;
   } else if (quest.id === 'watch') {
-    action = `<button class="pht-btn" type="button" data-go="/feed">${icon('play')} Смотреть ленту</button>`;
+    action = `<button class="pht-btn" type="button" data-go="/feed">Смотреть ленту <span aria-hidden="true">→</span></button>`;
   } else if (quest.id === 'video') {
-    action = `<button class="pht-btn" type="button" data-go="/me">${icon('camera')} Записать видео</button>`;
+    action = `<button class="pht-btn" type="button" data-go="/me">Записать видео <span aria-hidden="true">→</span></button>`;
   }
   const questionBlock =
     quest.id === 'question' && !quest.claimed
       ? `<div class="pht-answer">
-          <textarea class="pht-answer__field" data-answer-field rows="2" maxlength="280" placeholder="Напиши пару строк…">${esc(data.question.answer || '')}</textarea>
+          <label class="pht-answer__label" for="pht-answer-field">Твой ответ для полосы дня</label>
+          <textarea id="pht-answer-field" class="pht-answer__field" data-answer-field rows="2" maxlength="280" placeholder="Пара строк от первого лица…">${esc(data.question.answer || '')}</textarea>
           <button class="pht-btn pht-btn--claim" type="button" data-answer-submit>
-            ${data.question.answer ? 'Сохранить и забрать +10 PHT' : 'Ответить и получить +10 PHT'}
+            ${data.question.answer ? 'Сохранить ответ и забрать +10 PHT' : 'Ответить и получить +10 PHT'}
           </button>
         </div>`
       : quest.id === 'question' && data.question.answer
-        ? `<p class="pht-answer__saved">${icon('check')} ${esc(data.question.answer)}</p>`
+        ? `<blockquote class="pht-answer__saved"><span>«</span>${esc(data.question.answer)}<span>»</span></blockquote>`
         : '';
   return `
-    <article class="pht-quest${quest.ready ? ' is-ready' : ''}${quest.claimed ? ' is-claimed' : ''}">
-      <div class="pht-quest__top">
-        <div>
+    <article class="pht-quest pht-quest--${esc(quest.id)}${quest.ready ? ' is-ready' : ''}${quest.claimed ? ' is-claimed' : ''}">
+      <div class="pht-quest__folio"><b>${numbers[quest.id] || '00'}</b><span>/ 03</span></div>
+      <div class="pht-quest__body">
+        <div class="pht-quest__top">
           <h3>${esc(quest.title)}</h3>
-          <p>${esc(quest.description)}</p>
+          ${rewardChip(quest.reward)}
         </div>
-        ${rewardChip(quest.reward)}
+        <p class="pht-quest__lead">${esc(quest.description)}</p>
+        <div class="pht-progress"><i style="width:${quest.claimed ? 100 : pct}%"></i></div>
+        <div class="pht-quest__meta">
+          <span class="pht-quest__progress">${quest.claimed ? 'Задание закрыто' : `${String(quest.progress).padStart(2, '0')} / ${String(quest.target).padStart(2, '0')}`}</span>
+          ${action}
+        </div>
+        ${questionBlock}
       </div>
-      <div class="pht-progress"><i style="width:${quest.claimed ? 100 : pct}%"></i></div>
-      <div class="pht-quest__meta">
-        <span>${quest.claimed ? 'Выполнено' : `${quest.progress} из ${quest.target}`}</span>
-        ${action}
-      </div>
-      ${questionBlock}
     </article>`;
+}
+
+function cosmeticPreview(item) {
+  if (item.slot === 'frame') {
+    return `<span class="pht-mini-avatar pht-mini-avatar--${esc(item.id)}"><span>P</span></span>`;
+  }
+  if (item.slot === 'badge') {
+    return `<span class="pht-mini-badge pht-mini-badge--${esc(item.id)}">${item.id === 'badge_heart' ? 'сердце' : 'искра'}</span>`;
+  }
+  return '<span class="pht-mini-name">имя</span>';
 }
 
 function cosmeticCard(item, balance) {
   let button = '';
   if (!item.owned) {
     if (item.rewardOnly) {
-      button = '<span class="pht-claim pht-claim--done">За серию 7 дней</span>';
+      button = '<span class="pht-claim pht-claim--done">За серию из 7 дней</span>';
     } else if (balance < item.price) {
-      button = `<span class="pht-claim pht-claim--muted">Нужно ещё ${n(item.price - balance)} PHT</span>`;
+      button = `<span class="pht-claim pht-claim--muted">Ещё ${n(item.price - balance)} PHT</span>`;
     } else {
       button = `<button class="pht-btn pht-btn--claim" type="button" data-buy-item="${esc(item.id)}">Купить · ${n(item.price)} PHT</button>`;
     }
@@ -86,13 +113,13 @@ function cosmeticCard(item, balance) {
   }
   return `
     <article class="pht-cosmetic pht-cosmetic--${esc(item.slot)} pht-cosmetic--${esc(item.id)}${item.active ? ' is-active' : ''}">
-      <div class="pht-cosmetic__preview">${icon(item.id === 'badge_heart' ? 'heart' : item.slot === 'badge' ? 'sparkles' : item.slot === 'frame' ? 'heart' : 'star')}</div>
+      <div class="pht-cosmetic__preview">${cosmeticPreview(item)}</div>
       <div class="pht-cosmetic__body">
         <h3>${esc(item.title)}</h3>
         <p>${esc(item.description)}</p>
         <div class="pht-cosmetic__foot">
           <span class="pht-cosmetic__price">${item.rewardOnly ? 'Награда' : `${n(item.price)} PHT`}</span>
-          ${item.active ? '<span class="pht-active-tag">Активно</span>' : ''}
+          ${item.active ? '<span class="pht-active-tag">На тебе</span>' : ''}
           ${button}
         </div>
       </div>
@@ -100,13 +127,13 @@ function cosmeticCard(item, balance) {
 }
 
 function ledgerRows(rows) {
-  if (!rows.length) return '<p class="pht-muted">Пока пусто — начни с заданий дня.</p>';
+  if (!rows.length) return '<p class="pht-muted pht-ledger__empty">Чистая страница. Первая запись появится после первого задания.</p>';
   return `<div class="pht-ledger__rows">${rows
     .map(
       (row) => `
       <div class="pht-ledger__row">
         <div><b>${esc(row.note || 'Операция PHT')}</b><span>${esc(when.format(new Date(row.createdAt)))}</span></div>
-        <strong class="${row.amount > 0 ? 'is-plus' : 'is-minus'}">${row.amount > 0 ? '+' : ''}${n(row.amount)}</strong>
+        <strong class="${row.amount > 0 ? 'is-plus' : 'is-minus'}">${row.amount > 0 ? '+' : ''}${n(row.amount)} <small>PHT</small></strong>
       </div>`,
     )
     .join('')}</div>`;
@@ -115,10 +142,15 @@ function ledgerRows(rows) {
 export async function renderPulse(root) {
   root.innerHTML = `
     <section class="screen screen--pulse">
-      <header class="hdr">
-        <h1>Пульс <span class="pht-hdr-mark">PARAHUB</span></h1>
-        <div class="hdr__spacer"></div>
-        <span class="pht-chip" data-role="pht-header-balance">${icon('pulse')} <b>—</b> PHT</span>
+      <header class="pht-masthead">
+        <div class="pht-masthead__meta">
+          <span class="pht-label"><span>КОМИКС-ЖУРНАЛ</span></span>
+          <span class="pht-issue">выпуск № PHT–01</span>
+        </div>
+        <div class="pht-masthead__bar">
+          <h1>Пульс <em>PARAHUB</em></h1>
+          <span class="pht-chip" data-role="pht-header-balance"><span class="pht-chip__mark">${phtSigil()}</span><span class="pht-chip__sum"><b>—</b><small>PHT</small></span></span>
+        </div>
       </header>
       <div class="scroll pht-scroll" id="pulse-body"><div class="skeleton" style="height:260px"></div></div>
     </section>`;
@@ -126,13 +158,13 @@ export async function renderPulse(root) {
   const body = root.querySelector('#pulse-body');
   if (!store.me) {
     body.innerHTML = `
-      <div class="empty">
-        <span class="empty__icon">${icon('pulse')}</span>
-        <h3>Пульс PARAHUB</h3>
-        <p>Войдите, чтобы копить PHT за просмотры, вопросы и видео, а затем тратить их на бусты и косметику.</p>
-        <button class="btn" data-action="login" style="max-width:230px;margin-top:8px">Войти</button>
+      <div class="pht-guest">
+        <span class="pht-label"><span>ТОЛЬКО ДЛЯ СВОИХ</span></span>
+        <h2>Пульс<br><em>начинается</em><br>с тебя.</h2>
+        <p>Войдите, чтобы копить PHT за просмотры, вопросы и видео, а потом тратить их на бусты, косметику и подарки.</p>
+        <button class="btn" data-action="login">Войти и открыть выпуск →</button>
       </div>`;
-    body.querySelector('[data-action="login"]').addEventListener('click', () => openAuth({ hint: 'Войдите, чтобы открыть Пульс PARAHUB.', onSuccess: () => renderPulse(root) }));
+    body.querySelector('[data-action="login"]').addEventListener('click', () => openAuth({ hint: 'Войдите, чтобы открыть «Пульс PARAHUB».', onSuccess: () => renderPulse(root) }));
     return undefined;
   }
 
@@ -159,32 +191,38 @@ export async function renderPulse(root) {
     const progress = streak.current % 7 === 0 && streak.current > 0 ? 7 : streak.current % 7;
     const gameDone = data.rhythm.played;
     const activeBoost = data.boostUntil && data.boostUntil > Date.now();
+    const daysWord = streak.current === 1 ? 'день подряд' : streak.current > 1 && streak.current < 5 ? 'дня подряд' : 'дней подряд';
+    const lead = data.balance > 0 ? 'Твой ритм услышан. <em>Продолжай.</em>' : 'Начни с одного удара сердца. <em>Дальше — ритм.</em>';
     body.innerHTML = `
-      <section class="pht-hero">
-        <div class="pht-hero__top">
-          <div>
-            <span class="pht-kicker">Твой баланс</span>
-            <div class="pht-balance"><span class="pht-token">${icon('pulse')}</span><b>${n(data.balance)}</b><small>PHT</small></div>
-            <p class="pht-hero__note">${esc(data.note)}</p>
-          </div>
+      <section class="pht-cover">
+        <span class="pht-cover__tape" aria-hidden="true"></span>
+        <div class="pht-cover__mast">
+          <span class="pht-kicker">ТВОЙ БАЛАНС</span>
+          <span class="pht-cover__date">${esc(issueDate)}</span>
+        </div>
+        <div class="pht-cover__row">
+          <div class="pht-cover__amount"><span class="pht-cover__number">${n(data.balance)}</span><span class="pht-cover__unit">PHT</span></div>
           <div class="pht-streak${streak.current >= 7 ? ' is-hot' : ''}">
-            <b>${n(streak.current)}</b><span>${streak.current === 1 ? 'день подряд' : streak.current > 1 && streak.current < 5 ? 'дня подряд' : 'дней подряд'}</span>
+            <span class="pht-streak__over">серия</span>
+            <b>${n(streak.current)}</b>
+            <span class="pht-streak__under">${daysWord}</span>
           </div>
         </div>
+        <p class="pht-cover__lead">${lead}</p>
         <div class="pht-week" aria-label="Серия ${streak.current} дней">
-          ${Array.from({ length: 7 }, (_, index) => `<span class="${index < progress ? 'is-done' : ''}${index === 6 ? ' is-chest' : ''}">${index === 6 ? icon('star') : icon('heart')}</span>`).join('')}
+          ${Array.from({ length: 7 }, (_, index) => `<span class="${index < progress ? 'is-done' : ''}${index === 6 ? ' is-chest' : ''}"><b>${index + 1}</b></span>`).join('')}
         </div>
         <div class="pht-streak__caption">
           <span>${streak.current ? `До сундука ${Math.max(0, 7 - progress)} дн.` : 'Начни серию сегодня'}</span>
-          <span>${icon('star')} +${streak.chestReward} PHT за 7 дней</span>
+          <span>+${streak.chestReward} PHT за 7 дней</span>
         </div>
         <button class="pht-charge${data.daily.charged ? ' is-done' : ''}" type="button" data-action="charge"${data.daily.charged ? ' disabled' : ''}>
-          ${data.daily.charged ? `${icon('check')} Пульс дня заряжен` : `${icon('pulse')} Зарядить пульс дня · +5 PHT`}
+          ${data.daily.charged ? '<span>Пульс дня заряжен</span><b>✓</b>' : '<span>Зарядить пульс дня</span><b>+5 PHT <i>→</i></b>'}
         </button>
-        ${activeBoost ? `<p class="pht-boost-active">${icon('sparkles')} Анкета в топе ещё ${until(data.boostUntil)}</p>` : ''}
+        ${activeBoost ? `<p class="pht-boost-active"><span>★</span> Анкета в топе ещё ${until(data.boostUntil)}</p>` : ''}
       </section>
 
-      <div class="pht-section-title"><h2>Задания дня</h2><span>сброс в 00:00 МСК</span></div>
+      ${sectionHead('ПОЛОСА 01 <span class="pht-slash">/</span> ЕЖЕДНЕВНО', 'Задания <em>дня</em>', 'сброс в 00:00 МСК')}
       <div class="pht-quests">
         ${q.filter((quest) => quest.id !== 'daily').map((quest) => questCard(quest, data)).join('')}
       </div>
@@ -192,34 +230,35 @@ export async function renderPulse(root) {
       <section class="pht-game">
         <div class="pht-game__head">
           <div>
-            <span class="pht-kicker">Мини-игра</span>
-            <h2>Ритм PHT</h2>
-            <p>Поймай восемь ударов сердца. Нажимай на круг, когда он вспыхивает.</p>
+            <span class="pht-kicker pht-kicker--light">ПОЛОСА 02 <span class="pht-slash">/</span> МИНИ-ИГРА</span>
+            <h2>Ритм <em>PHT</em></h2>
+            <p>Поймай восемь ударов сердца. Жми на сердце, когда оно вспыхивает.</p>
           </div>
-          <span class="pht-reward">до +${data.rhythm.maxReward} PHT</span>
+          <span class="pht-game__tag">до<br><b>+${data.rhythm.maxReward}</b><br>PHT</span>
         </div>
         <div class="pht-rhythm${game ? ' is-live' : ''}" data-role="rhythm" role="button" tabindex="0" aria-label="Ловить ритм">
           <div class="pht-rhythm__ring"></div>
-          <div class="pht-rhythm__heart">${icon('heart')}</div>
-          <span class="pht-rhythm__hint" data-role="rhythm-hint">${game ? 'Приготовься…' : gameDone ? `Поймано ${data.rhythm.hits} из ${data.rhythm.total} · +${data.rhythm.reward} PHT` : 'Нажми «Играть»'}</span>
+          <div class="pht-rhythm__heart">${phtSigil()}</div>
+          <span class="pht-rhythm__hint" data-role="rhythm-hint">${game ? 'Приготовься…' : gameDone ? `Поймано ${data.rhythm.hits} из ${data.rhythm.total} · +${data.rhythm.reward} PHT` : 'Один удар — одно нажатие'}</span>
         </div>
-        ${gameDone ? `<p class="pht-muted pht-rhythm__done">${icon('check')} Сегодняшний раунд пройден. Возвращайся завтра за новым ритмом.</p>` : `<button class="pht-btn pht-btn--wide" type="button" data-action="play"${game ? ' disabled' : ''}>${icon('play')} ${game ? 'Лови ритм…' : 'Играть'}</button>`}
+        ${gameDone ? `<p class="pht-rhythm__done">Сегодняшний раунд пройден. Следующий — завтра.</p>` : `<button class="pht-btn pht-btn--wide" type="button" data-action="play"${game ? ' disabled' : ''}>${game ? '<span>Лови ритм…</span>' : '<span>Начать раунд</span><b>→</b>'}</button>`}
       </section>
 
       <section class="pht-bonus">
-        <div class="pht-bonus__icon">${icon('users')}</div>
+        <span class="pht-bonus__stamp">+${data.bonus.referral.reward}<small>PHT</small></span>
         <div>
-          <h3>${esc(data.bonus.referral.title)} <span class="pht-reward">+${data.bonus.referral.reward} PHT</span></h3>
+          <span class="pht-kicker">ОБЪЯВЛЕНИЕ В НОМЕРЕ</span>
+          <h3>Пригласи <em>своего.</em></h3>
           <p>${esc(data.bonus.referral.description)}</p>
         </div>
-        <button class="pht-btn" type="button" data-go="/me">Пригласить</button>
+        <button class="pht-btn" type="button" data-go="/me">Пригласить <span aria-hidden="true">→</span></button>
       </section>
 
-      <div class="pht-section-title"><h2>Магазин PHT</h2><span>внутренние баллы</span></div>
-      <p class="pht-shop-note">PHT нельзя купить, передать другому человеку или обменять на деньги. Бусты поднимают анкету в ленте после модерации.</p>
+      ${sectionHead('ПОЛОСА 03 <span class="pht-slash">/</span> МАГАЗИН', 'Потратить <em>с умом.</em>', 'внутренние баллы')}
+      <p class="pht-shop-note"><mark>PHT</mark> нельзя купить, передать другому человеку или обменять на деньги. Бусты поднимают анкету в ленте после модерации.</p>
 
       <section class="pht-shop-block">
-        <h3 class="pht-subtitle">${icon('sparkles')} Поднять анкету</h3>
+        <h3 class="pht-subtitle"><span>01</span> Поднять анкету</h3>
         <div class="pht-boosts">
           ${data.shop.boosts
             .map(
@@ -234,40 +273,41 @@ export async function renderPulse(root) {
       </section>
 
       <section class="pht-shop-block">
-        <h3 class="pht-subtitle">${icon('heart')} Второй шанс</h3>
+        <h3 class="pht-subtitle"><span>02</span> Второй шанс</h3>
         ${
           data.shop.secondChance.available
             ? `<div class="pht-second">
-                <div><b>Вернуть анкету</b><p>Ты пропустил(а): ${esc(data.shop.secondChance.target.name)}, ${esc(data.shop.secondChance.target.age)}</p></div>
-                <button class="pht-btn pht-btn--claim" type="button" data-action="second-chance"${data.balance < data.shop.secondChance.price ? ' disabled' : ''}>${icon('refresh')} ${data.shop.secondChance.price} PHT</button>
+                <div><b>Вернуть последний пропуск</b><p>Ты пропустил(а): ${esc(data.shop.secondChance.target.name)}, ${esc(data.shop.secondChance.target.age)}</p></div>
+                <button class="pht-btn pht-btn--claim" type="button" data-action="second-chance"${data.balance < data.shop.secondChance.price ? ' disabled' : ''}>Вернуть · ${data.shop.secondChance.price} PHT</button>
               </div>`
-            : '<p class="pht-muted">Пока нет пропущенных анкет.</p>'
+            : '<p class="pht-muted">Пропущенных анкет пока нет — полоса чистая.</p>'
         }
       </section>
 
       <section class="pht-shop-block">
-        <h3 class="pht-subtitle">${icon('star')} Косметика для анкеты</h3>
+        <h3 class="pht-subtitle"><span>03</span> Косметика для анкеты</h3>
         <div class="pht-cosmetics">
           ${data.shop.cosmetics.map((item) => cosmeticCard(item, data.balance)).join('')}
         </div>
       </section>
 
       <section class="pht-gifts-received">
-        <div class="pht-section-title"><h2>Подарки</h2><span>от других пользователей</span></div>
+        ${sectionHead('ПОЛОСА 04 <span class="pht-slash">/</span> ПОДАРКИ', 'Тебе <em>передали.</em>', 'от других пользователей')}
         ${
           data.gifts.received.length
             ? `<div class="pht-gift-row">${data.gifts.received
-                .map((gift) => `<div class="pht-gift-chip"><span>${icon(gift.gift?.id || 'heart')}</span><b>${esc(gift.gift?.title || 'Подарок')}</b><small>от ${esc(gift.giverName)}</small></div>`)
+                .map((gift) => `<div class="pht-gift-chip"><span class="pht-gift-chip__mono">${esc((gift.gift?.title || 'П').slice(0, 1))}</span><b>${esc(gift.gift?.title || 'Подарок')}</b><small>от ${esc(gift.giverName)}</small></div>`)
                 .join('')}</div>`
-            : `<p class="pht-muted">Пока никто не дарил подарков. Открывай анкету человека и жми «Подарить» — это приятно и стоит PHT.</p>`
+            : `<p class="pht-muted pht-gifts-empty">Пока никого. Открывай чужую анкету и жми <b>«Подарить за PHT»</b> — подарок появится у человека на этой полосе.</p>`
         }
       </section>
 
       <details class="pht-ledger">
-        <summary>История PHT <span>${data.ledger.length} операций</span></summary>
+        <summary><span>Архив операций</span><span>${data.ledger.length} записей</span></summary>
         ${ledgerRows(data.ledger)}
       </details>
-      <p class="pht-fine">PHT — внутренние баллы PARAHUB. Не криптовалюта, не деньги и не инвестиция. Баланс не передаётся другим пользователям и не выводится.</p>
+      <p class="pht-fine"><mark>PHT</mark> — внутренние баллы PARAHUB. Не криптовалюта, не деньги и не инвестиция. Баланс не передаётся другим пользователям и не выводится.</p>
+      <p class="pht-colophon">КОМИКС-ЖУРНАЛ PARAHUB <span>•</span> выпуск № PHT–01 <span>•</span> напечатано для тебя</p>
     `;
     body.scrollTop = top;
     const headerBalance = root.querySelector('[data-role="pht-header-balance"] b');
@@ -382,7 +422,7 @@ export async function renderPulse(root) {
     );
   }
 
-  async function finishRound(session) {
+  async function finishRound() {
     if (!game || disposed) return;
     const current = game;
     stopGameTimers();
@@ -410,7 +450,7 @@ export async function renderPulse(root) {
       const playButton = body.querySelector('[data-action="play"]');
       if (playButton) {
         playButton.disabled = true;
-        playButton.innerHTML = `${icon('play')} Лови ритм…`;
+        playButton.innerHTML = '<span>Лови ритм…</span>';
       }
       const tap = (event) => {
         if (!game) return;

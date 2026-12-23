@@ -25,10 +25,10 @@ import { mountPushSettings, pushSettingsMarkup } from '../push.js';
 import { mountOnboarding, onboardingCard } from '../onboarding.js';
 
 const PHT_GIFTS = [
-  { id: 'heart', title: 'Сердце', price: 30 },
-  { id: 'sparkles', title: 'Искры', price: 50 },
-  { id: 'star', title: 'Звезда', price: 80 },
-  { id: 'crown', title: 'Корона', price: 120 },
+  { id: 'heart', title: 'Сердце', price: 30, mark: 'С' },
+  { id: 'sparkles', title: 'Искры', price: 50, mark: 'И' },
+  { id: 'star', title: 'Звезда', price: 80, mark: 'З' },
+  { id: 'crown', title: 'Корона', price: 120, mark: 'К' },
 ];
 
 export async function renderMe(root) {
@@ -803,12 +803,13 @@ export async function renderUser(root, id) {
         ${user.bio ? `<div class="block"><p class="bio-text">${esc(user.bio)}</p></div>` : ''}
         ${!user.isDemo && store.me
           ? `<div class="pht-gift-card">
-              <h3>${icon('gift')} Подарить за PHT</h3>
+              <span class="pht-kicker">ПОЛОСА ПОДАРКОВ</span>
+              <h3>Подарить <em>за PHT</em></h3>
               <p>Небольшой знак внимания. Подарок спишется с твоего баланса PHT и появится у собеседника в «Пульсе».</p>
               <div class="pht-gift-grid">
                 ${PHT_GIFTS.map(
                   (gift) =>
-                    `<button class="pht-gift-btn" type="button" data-pht-gift="${gift.id}" title="${esc(gift.title)} — ${gift.price} PHT">${icon(gift.id)}<b>${esc(gift.title)}</b><span>${gift.price} PHT</span></button>`,
+                    `<button class="pht-gift-btn" type="button" data-pht-gift="${gift.id}" title="${esc(gift.title)} — ${gift.price} PHT"><span class="pht-gift-btn__stamp">${gift.mark}</span><b>${esc(gift.title)}</b><small>${gift.price} PHT</small></button>`,
                 ).join('')}
               </div>
             </div>`

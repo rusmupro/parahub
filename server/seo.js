@@ -1,0 +1,195 @@
+export const FAQ_ITEMS = [
+  {
+    q: 'Что такое PARAHUB?',
+    a: 'PARAHUB — сервис живых видео-знакомств. Вместо фотографий в анкетах — 10-секундные видео с камеры. Ленту можно смотреть без регистрации, а лайкать — после бесплатной регистрации.',
+  },
+  {
+    q: 'Сколько стоит PARAHUB?',
+    a: 'Смотреть анкеты и ставить лайки — бесплатно. Новым аккаунтам на 7 дней открывается PARAHUB+: сообщения, голосовые и видео-кружки. Продлить доступ можно промокодом или приглашением друга.',
+  },
+  {
+    q: 'Как записать видео-визитку?',
+    a: 'В личной анкете нажмите «Записать видео», разрешите доступ к камере и микрофону и запишите до 10 секунд. Перед публикацией ролик можно посмотреть и перезаписать. Новые видео проходят проверку.',
+  },
+  {
+    q: 'Нужно ли устанавливать приложение?',
+    a: 'Нет. PARAHUB открывается в браузере на телефоне и компьютере. На телефон сервис можно добавить на экран «Домой» как PWA-приложение.',
+  },
+  {
+    q: 'Есть ли PARAHUB в Telegram?',
+    a: 'Да. Бот @parahub_app открывает приложение, присылает уведомления, показывает вашу анкету командой /profile и может присылать ежедневную подборку анкет командой /digest.',
+  },
+  {
+    q: 'Можно ли смотреть анкеты без регистрации?',
+    a: 'Да, публичную видео-ленту можно листать без аккаунта. Чтобы ставить лайки, нужен бесплатный аккаунт.',
+  },
+  {
+    q: 'Кто может пользоваться сервисом?',
+    a: 'Только пользователи 18+. Анкеты и видео проходят модерацию; правила сообщества опубликованы на сайте.',
+  },
+  {
+    q: 'Где хранятся данные пользователей?',
+    a: 'Данные пользователей хранятся в России. Условия обработки описаны в Политике и согласиях на сайте.',
+  },
+];
+
+export function siteUrl() {
+  return String(process.env.PARAHUB_PUBLIC_URL || 'https://parahub.ru').replace(/\/+$/, '');
+}
+
+function organization(base) {
+  return {
+    '@type': 'Organization',
+    '@id': `${base}/#organization`,
+    name: 'PARAHUB',
+    url: `${base}/`,
+    logo: { '@type': 'ImageObject', url: `${base}/img/icon-512.png`, width: 512, height: 512 },
+    sameAs: ['https://t.me/parahub_app', 'https://t.me/musinpro'],
+  };
+}
+
+function webSite(base) {
+  return {
+    '@type': 'WebSite',
+    '@id': `${base}/#website`,
+    url: `${base}/`,
+    name: 'PARAHUB — живые видео-знакомства',
+    description: 'Видео-знакомства с 10-секундными видео-визитками вместо фотографий.',
+    inLanguage: 'ru-RU',
+    publisher: { '@id': `${base}/#organization` },
+  };
+}
+
+function software(base) {
+  return {
+    '@type': 'SoftwareApplication',
+    '@id': `${base}/#app`,
+    name: 'PARAHUB — живые видео-знакомства',
+    applicationCategory: 'SocialNetworkingApplication',
+    applicationSubCategory: 'Video dating',
+    operatingSystem: 'Web, Android, iOS',
+    browserRequirements: 'Requires JavaScript and camera/microphone access for recording.',
+    url: `${base}/app`,
+    installUrl: `${base}/`,
+    inLanguage: 'ru-RU',
+    isAccessibleForFree: true,
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'RUB',
+      description: 'Просмотр анкет и лайки бесплатны.',
+    },
+    featureList: [
+      'Видео-лента с 10-секундными живыми видео-анкетами',
+      'Бесплатные лайки и взаимные симпатии',
+      'Сообщения, голосовые заметки и видео-кружки в PARAHUB+',
+      'Запись вертикальной видео-визитки с камеры телефона',
+      'PWA-приложение и Telegram Mini App @parahub_app',
+      'Модерация анкет и видео',
+    ],
+    publisher: { '@id': `${base}/#organization` },
+  };
+}
+
+function faq(base, idBase) {
+  const pageBase = String(idBase || base).replace(/\/+$/, '');
+  return {
+    '@type': 'FAQPage',
+    '@id': `${pageBase}/#faq`,
+    mainEntity: FAQ_ITEMS.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  };
+}
+
+function breadcrumbs(base, items, idBase) {
+  return {
+    '@type': 'BreadcrumbList',
+    '@id': `${idBase}/#breadcrumb`,
+    itemListElement: items.map((item, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: item.name,
+      ...(item.item ? { item: item.item } : {}),
+    })),
+  };
+}
+
+/**
+ * JSON-LD graph for the landing, city pages and the cities directory.
+ * Only facts present on the visible page are included (no invented ratings).
+ */
+export function buildSeoGraph({ canonical, page = 'home', city = null, cities = [] } = {}) {
+  const base = siteUrl();
+  const pageUrl = canonical || `${base}/`;
+  const graph = [organization(base), webSite(base), software(base)];
+  const meta = {
+    '@type': 'WebPage',
+    '@id': `${pageUrl}#webpage`,
+    url: pageUrl,
+    name: 'PARAHUB — живые видео-знакомства онлайн',
+    description:
+      'Живые видео-знакомства: 10 секунд видео с камеры вместо фото. Смотрите анкеты бесплатно, лайкайте и знакомьтесь. 18+.',
+    isPartOf: { '@id': `${base}/#website` },
+    primaryImageOfPage: { '@type': 'ImageObject', url: `${base}/img/og-cover.jpg` },
+    inLanguage: 'ru-RU',
+  };
+  if (page === 'city' && city) {
+    const where = city.where || `в ${city.city}`;
+    graph.push({
+      ...meta,
+      '@type': 'CollectionPage',
+      '@id': `${pageUrl}#webpage`,
+      name: `Видео-знакомства ${where} — PARAHUB`,
+      description: `Живые видео-знакомства ${where}: ${city.count} видео-анкет, 10-секундные ролики с камеры, бесплатные лайки и общение.`,
+      about: { '@type': 'Thing', name: `Видео-знакомства ${where}` },
+      breadcrumb: { '@id': `${pageUrl}#breadcrumb` },
+    });
+    graph.push(
+      breadcrumbs(
+        base,
+        [
+          { name: 'PARAHUB', item: `${base}/` },
+          { name: `Видео-знакомства ${where}` },
+        ],
+        pageUrl,
+      ),
+    );
+  } else if (page === 'cities') {
+    graph.push({
+      ...meta,
+      '@type': 'CollectionPage',
+      '@id': `${pageUrl}#webpage`,
+      name: 'Видео-знакомства по городам России — PARAHUB',
+      description: 'Видео-знакомства PARAHUB в городах России: Москва, Санкт-Петербург, Казань, Сочи и другие.',
+      breadcrumb: { '@id': `${pageUrl}#breadcrumb` },
+      mainEntity: {
+        '@type': 'ItemList',
+        itemListElement: cities.map((entry, index) => ({
+          '@type': 'ListItem',
+          position: index + 1,
+          name: `Видео-знакомства ${entry.where || `в ${entry.city}`}`,
+          url: `${base}/city/${encodeURIComponent(entry.slug)}`,
+        })),
+      },
+    });
+    graph.push(
+      breadcrumbs(
+        base,
+        [{ name: 'PARAHUB', item: `${base}/` }, { name: 'Города' }],
+        pageUrl,
+      ),
+    );
+  } else {
+    graph.push(meta);
+  }
+  graph.push(faq(base, pageUrl));
+  return { '@context': 'https://schema.org', '@graph': graph };
+}
+
+export function structuredDataHtml(options) {
+  const json = JSON.stringify(buildSeoGraph(options)).replace(/</g, '\\u003c');
+  return `<script type="application/ld+json" id="seo-jsonld">${json}</script>`;
+}

@@ -14,7 +14,8 @@ import { registerAdminRoutes } from './routes/admin.js';
 import { registerAccountRoutes } from './routes/account.js';
 import { registerPushRoutes } from './routes/push.js';
 import { registerAnalyticsRoutes } from './routes/analytics.js';
-import { findCityBySlug, renderCityPage, sitemapXml } from './cityPages.js';
+import { findCityBySlug, renderCityPage, renderCitiesIndex, sitemapXml } from './cityPages.js';
+import { llmsTxt, llmsFullTxt } from './llms.js';
 import { db } from './db.js';
 import { videoView } from './serialize.js';
 import { startTelegramAdminBot } from './adminBot.js';
@@ -231,6 +232,27 @@ async function handle(req, res) {
       'Referrer-Policy': 'same-origin',
     });
     res.end(req.method === 'HEAD' ? undefined : html);
+    return;
+  }
+
+  if (pathname === '/cities' || pathname === '/cities/') {
+    const html = renderCitiesIndex();
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+    });
+    res.end(req.method === 'HEAD' ? undefined : html);
+    return;
+  }
+  if (pathname === '/llms.txt' || pathname === '/llms-full.txt' || pathname === '/.well-known/llms.txt') {
+    const full = pathname === '/llms-full.txt';
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'public, max-age=600',
+    });
+    res.end(req.method === 'HEAD' ? undefined : full ? llmsFullTxt() : llmsTxt());
     return;
   }
 

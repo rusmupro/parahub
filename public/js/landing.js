@@ -167,7 +167,8 @@ async function renderCityLinks() {
       host.hidden = true;
       return;
     }
-    const lead = document.createElement('span');
+    const lead = document.createElement('a');
+    lead.href = '/cities';
     lead.textContent = 'Города:';
     host.append(lead);
     for (const city of cities) {

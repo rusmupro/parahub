@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.39.0] — 2026-12-23
+
+### SEO, поисковые системы и AI-агенты
+
+- **Метаданные главной страницы.** Новый заголовок «PARAHUB — живые видео-знакомства онлайн | 10 секунд видео», description с ключевыми запросами, canonical, расширенные robots-директивы (`max-image-preview:large`, `max-snippet:-1`, `max-video-preview:-1`), полный набор Open Graph и Twitter Card. Создана обложка `img/og-cover.jpg` 1200×630.
+- **Микроразметка JSON-LD.** На главной — граф Organization, WebSite, SoftwareApplication, WebPage и FAQPage; на городах — CollectionPage и BreadcrumbList; в каталоге городов — CollectionPage с ItemList. FAQPage соответствует 8 видимым вопросам на странице. Для страницы приложения `/app` включён `noindex,follow`.
+- **Видимый FAQ-раздел** на лендинге: 8 вопросов о сервисе, стоимости, записи видео, установке, Telegram, регистрации, 18+ и данных — закрытые `<details>` с доступной разметкой и стилями.
+- **Каталог городов `/cities`.** Отдельная индексируемая страница со списком городов, количеством живых видео-анкет, ссылками на городские страницы и кнопкой в ленту. Городские страницы получили ссылку «Все города», а подвал лендинга ведёт на каталог.
+- **Файлы для AI-агентов и LLM:** `/llms.txt` (краткая карта сервиса и ссылок), `/llms-full.txt` (расширенное Markdown-описание продукта, аудитории, условий, городов и публичных API), алиас `/.well-known/llms.txt`; ссылка на llms.txt добавлена в `<head>`.
+- **robots.txt** разрешает индексацию публичных страниц и явно приветствует AI-краулеры (OAI-SearchBot, ChatGPT-User, GPTBot, ClaudeBot, Claude-User, PerplexityBot, Perplexity-User, Google-Extended, Applebot-Extended, CCBot, cohere-ai, meta-externalagent), закрывая только `/api/`.
+- **Sitemap.xml** включает главную, `/cities`, все городские страницы и `/legal`; добавлены changefreq/priority. У всех SEO-страниц один canonical, один robots и один JSON-LD-граф — без дублей после серверной подстановки.
 ## [1.38.2] — 2026-12-22
 
 ### Исправлено

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
 import { db } from './db.js';
+import { structuredDataHtml } from './seo.js';
 
 const TRANSLIT = {
   а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z',
@@ -84,7 +85,12 @@ export function cityDirectory() {
         ORDER BY count DESC, u.city`,
     )
     .all()
-    .map((row) => ({ ...row, slug: citySlug(row.city) }))
+    .map((row) => ({
+      ...row,
+      slug: citySlug(row.city),
+      where: cityWhere(row.city),
+      whereName: cityWhere(row.city).replace(/^в /, ''),
+    }))
     .filter((row) => row.slug);
 }
 
@@ -101,11 +107,29 @@ function cityLinksHtml(cities, currentSlug = '') {
     .join('');
 }
 
+function applySeoHead(html, { canonical, schemaHtml }) {
+  const canonicalTag = `<link rel="canonical" href="${escapeHtml(canonical)}" />`;
+  const robotsTag = '<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />';
+  const urlTag = `<meta property="og:url" content="${escapeHtml(canonical)}" />`;
+  let out = html;
+  for (const [pattern, replacement] of [
+    [/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i, canonicalTag],
+    [/<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i, robotsTag],
+    [/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i, urlTag],
+    [/<script\s+type="application\/ld\+json"\s+id="seo-jsonld">[\s\S]*?<\/script>/i, schemaHtml],
+  ]) {
+    if (pattern.test(out)) out = out.replace(pattern, replacement);
+    else out = out.replace('</head>', `    ${replacement}\n  </head>`);
+  }
+  return out;
+}
+
 export function renderCityPage(city) {
   const directory = cityDirectory();
   const cityName = escapeHtml(city.city);
   const count = Number(city.count) || 0;
-  const where = escapeHtml(cityWhere(city.city));
+  const where = escapeHtml(city.where || cityWhere(city.city));
+  const cityForSchema = { ...city, where: city.where || cityWhere(city.city) };
   const title = `Видео-знакомства ${where} — PARAHUB`;
   const description = `Живые видео-знакомства ${where}: ${count} ${plural(count, 'видео-анкета', 'видео-анкеты', 'видео-анкет')}, 10-секундные ролики с камеры, бесплатные лайки и общение.`;
   const canonical = `${publicSiteUrl()}/city/${encodeURIComponent(city.slug)}`;
@@ -123,21 +147,10 @@ export function renderCityPage(city) {
     /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/,
     `<meta property="og:description" content="${escapeHtml(description)}" />`,
   );
-  const headExtra = [
-    `<link rel="canonical" href="${escapeHtml(canonical)}" />`,
-    `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
-    '<meta name="robots" content="index,follow" />',
-    `<script type="application/ld+json">${JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'CollectionPage',
-      name: title,
-      description,
-      url: canonical,
-      inLanguage: 'ru-RU',
-      about: 'Видео-знакомства',
-    }).replace(/</g, '\\u003c')}</script>`,
-  ].join('\n    ');
-  html = html.replace('</head>', `    ${headExtra}\n  </head>`);
+  html = applySeoHead(html, {
+    canonical,
+    schemaHtml: structuredDataHtml({ canonical, page: 'city', city: cityForSchema }),
+  });
 
   const otherCities = directory.filter((entry) => entry.slug !== city.slug);
   const cityBlock = `
@@ -149,9 +162,54 @@ export function renderCityPage(city) {
           <a class="btn btn--ink" href="/app?city=${encodeURIComponent(city.city)}">Смотреть анкеты ${where} <span class="btn__arrow" aria-hidden="true">→</span></a>
           <a class="btn btn--line" href="https://t.me/parahub_app" target="_blank" rel="noopener">Открыть в Telegram</a>
         </div>
-        ${otherCities.length ? `<nav class="city-seo__links" aria-label="Другие города"><b>Другие города:</b> ${cityLinksHtml(otherCities)}</nav>` : ''}
+        ${otherCities.length ? `<nav class="city-seo__links" aria-label="Другие города"><b>Другие города:</b> ${cityLinksHtml(otherCities)} <a href="/cities">Все города →</a></nav>` : ''}
       </section>`;
   html = html.replace('<main id="content">', `<main id="content">${cityBlock}`);
+  return html;
+}
+
+export function renderCitiesIndex() {
+  const cities = cityDirectory();
+  const canonical = `${publicSiteUrl()}/cities`;
+  const title = 'Видео-знакомства по городам России — PARAHUB';
+  const description = 'Города PARAHUB: живые видео-знакомства в Москве, Санкт-Петербурге, Казани, Сочи и других городах. Выберите свой город и смотрите видео-анкеты.';
+  let html = fs.readFileSync(path.join(config.publicDir, 'landing.html'), 'utf8');
+  html = html.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(title)}</title>`);
+  html = html.replace(
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/,
+    `<meta name="description" content="${escapeHtml(description)}" />`,
+  );
+  html = html.replace(
+    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/,
+    `<meta property="og:title" content="${escapeHtml(title)}" />`,
+  );
+  html = html.replace(
+    /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/,
+    `<meta property="og:description" content="${escapeHtml(description)}" />`,
+  );
+  html = applySeoHead(html, {
+    canonical: canonical,
+    schemaHtml: structuredDataHtml({ canonical, page: 'cities', cities }),
+  });
+  const cityCards = cities
+    .map(
+      (entry) => `
+        <a class="city-card" href="/city/${escapeHtml(entry.slug)}">
+          <strong>${escapeHtml(entry.city)}</strong>
+          <span>${entry.count} ${plural(entry.count, 'живая видео-анкета', 'живые видео-анкеты', 'живых видео-анкет')}</span>
+          <i aria-hidden="true">→</i>
+        </a>`,
+    )
+    .join('');
+  const block = `
+      <section class="city-seo wrap" aria-labelledby="city-seo-title">
+        <p class="kicker">живые видео-знакомства · города России</p>
+        <h1 class="city-seo__title" id="city-seo-title">Видео-знакомства в вашем городе</h1>
+        <p class="city-seo__lead">Выберите город — и смотрите 10-секундные видео-анкеты живых людей. Смотреть и лайкать можно бесплатно, 18+.</p>
+        <div class="city-grid">${cityCards || '<p>Городские страницы скоро появятся.</p>'}</div>
+        <div class="city-seo__actions" style="margin-top:24px"><a class="btn btn--ink" href="/app">Смотреть всю ленту <span class="btn__arrow" aria-hidden="true">→</span></a></div>
+      </section>`;
+  html = html.replace('<main id="content">', `<main id="content">${block}`);
   return html;
 }
 
@@ -159,6 +217,7 @@ export function sitemapXml() {
   const base = publicSiteUrl();
   const urls = [
     `${base}/`,
+    `${base}/cities`,
     ...cityDirectory().map((city) => `${base}/city/${encodeURIComponent(city.slug)}`),
     `${base}/legal`,
   ];

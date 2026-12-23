@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.54.0] — 2026-12-23
+
+### Нативные приложения iOS и Android
+
+- Добавлен каталог `mobile/`: Android Gradle-проект и Xcode-проект iOS 16+, открывающие `https://parahub.ru/app?from=android_app` / `?from=ios_app`. Синхронизация с сайтом live: обновления веба появляются без пересборки приложений.
+- Android: Java WebView, package `ru.parahub.app`, minSdk 26 / targetSdk 35, камера и микрофон через onPermissionRequest, разрешения в момент записи, offline-экран с повтором, навигация «Назад», внешние ссылки, adaptive-иконки, App Links с отпечатками debug и upload-сертификата. Официальная сборка Gradle `assembleDebug`, `assembleRelease`, `bundleRelease` прошла успешно. Готовы debug APK `mobile/android/dist/parahub-1.0.0-debug.apk` и подписанные release `parahub-1.0.0.apk` / `parahub-1.0.0.aab` (доступны в `/download/`). Upload-ключ сгенерирован вне публичного репозитория в `deliverables/mobile-signing/parahub-upload.jks`; отпечаток SHA-256 `74:AB:87:A1:36:EC:4F:A4:20:2E:F9:74:22:66:BE:7D:6A:05:CF:3C:9C:67:D8:EC:C5:83:36:0E:7A:BF:5B:67`. AAB SHA-256 `8375273084A0C8C9C3B72F89757B0392144F5CE7F29883FC1648AE703568A514`, release APK SHA-256 `99024DB38C54D5122E06504F546FB9DFFCA6939EAB9F2427472373239A425023`.
+- iOS: официальный шаблон Capacitor (SwiftUI + WKWebView), bundle id `ru.parahub.app`, локально вендорённый native runtime 9.2.1 без npm/Pods. Info.plist с NSCameraUsageDescription, NSMicrophoneUsageDescription, NSPhotoLibraryUsageDescription; AppIcon 1024×1024 и splash из бренд-кита. Сборка IPA требует macOS + Xcode 16 и Apple Developer Team.
+- `public/.well-known/assetlinks.json` с debug-отпечатком для проверки App Links. Gradle-настройки release-подписи через `PARAHUB_UPLOAD_*`, инструкции по upload-ключу и App Store Connect в `mobile/README.md`.
+- `mobile/verify-mobile.mjs` — 21 кросс-платформенная проверка (URL, разрешения, id, иконки, debug APK, release APK/AAB, App Links, vendor iOS).
+
 ## [1.53.0] — 2026-12-23
 
 ### Прозрачный бренд-кит PARAHUB

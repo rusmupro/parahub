@@ -1,0 +1,17 @@
+{
+  "appId": "ru.parahub.app",
+  "appName": "PARAHUB",
+  "webDir": "public",
+  "server": {
+    "url": "https://parahub.ru/app?from=ios_app",
+    "cleartext": false,
+    "allowNavigation": ["parahub.ru", "*.parahub.ru", "oauth.yandex.ru", "id.vk.com", "oauth.vk.com", "login.vk.com"]
+  },
+  "ios": {
+    "contentInset": "always",
+    "scrollEnabled": true,
+    "allowsLinkPreview": false,
+    "limitsNavigationsToAppBoundDomains": false,
+    "backgroundColor": "#f3eee3"
+  }
+}

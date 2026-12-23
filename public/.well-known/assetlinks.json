@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ru.parahub.app",
+      "sha256_cert_fingerprints": [
+        "16:B1:A4:6B:FD:8B:C4:61:9C:96:95:8C:FD:E2:2A:64:11:56:FE:09:98:A7:45:76:BB:93:85:25:04:97:67:85",
+        "74:AB:87:A1:36:EC:4F:A4:20:2E:F9:74:22:66:BE:7D:6A:05:CF:3C:9C:67:D8:EC:C5:83:36:0E:7A:BF:5B:67"
+      ]
+    }
+  }
+]

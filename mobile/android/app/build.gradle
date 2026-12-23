@@ -1,0 +1,48 @@
+plugins {
+    id 'com.android.application'
+}
+
+def uploadStore = System.getenv('PARAHUB_UPLOAD_STORE_FILE')
+
+android {
+    namespace 'ru.parahub.app'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'ru.parahub.app'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    signingConfigs {
+        release {
+            if (uploadStore) {
+                storeFile file(uploadStore)
+                storePassword System.getenv('PARAHUB_UPLOAD_STORE_PASSWORD')
+                keyAlias System.getenv('PARAHUB_UPLOAD_KEY_ALIAS')
+                keyPassword System.getenv('PARAHUB_UPLOAD_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ''
+            versionNameSuffix '-debug'
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (uploadStore) signingConfig signingConfigs.release
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

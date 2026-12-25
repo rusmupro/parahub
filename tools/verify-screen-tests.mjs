@@ -14,21 +14,25 @@ check('GET /api/screen-tests → 200 JSON', response.status === 200 && typeof da
 check('week theme has 12 rotating Russian prompts', typeof data.theme === 'string' && data.theme.length > 10);
 check('entries are public-safe with video or empty', entries.every((e) =>
   e && typeof e.id === 'string' && typeof e.punchline === 'string' && typeof e.isOwn === 'boolean' &&
+  typeof e.votes === 'number' && typeof e.voted === 'boolean' && typeof e.isLeading === 'boolean' &&
   e.user && typeof e.user.name === 'string' && !('email' in e.user) && !('phone' in e.user) &&
   e.video && typeof e.video.url === 'string' && e.video.url.startsWith('/media/videos/'),
 ));
 check('total matches entries', data.total === entries.length);
+check('leaderboard metadata present', data.leaderId === null || typeof data.leaderId === 'string');
 const unauthorized = await fetch(`${base}/api/screen-tests/enter`, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ punchline: 'test' }),
 });
 check('POST /api/screen-tests/enter requires sign-in', unauthorized.status === 401);
+const voteUnauthorized = await fetch(`${base}/api/screen-tests/none/vote`, { method: 'POST' });
+check('POST screen-test vote requires sign-in', voteUnauthorized.status === 401);
 const appjs = await (await fetch(`${base}/js/app.js`)).text();
 const view = await (await fetch(`${base}/js/views/screenTests.js`)).text();
 const css = await (await fetch(`${base}/css/app-light.css`)).text();
 check('app route and Requests entry point exist', appjs.includes("pattern: /^\\/screen-tests") && appjs.includes('renderScreenTests'));
 const requests = await (await fetch(`${base}/js/views/requests.js`)).text();
 check('Kinoprob entry link visible in Requests', requests.includes('href="#/screen-tests"') && requests.includes('Кинопробы'));
-check('Screen Tests UI has quote, deadline, entries and analytics', view.includes('screentest-hero') && view.includes('screen_test_entered') && view.includes('screentest-grid') && view.includes('screen_test_open'));
-check('Screen Tests styles shipped', css.includes('.screentest-hero') && css.includes('.screentest-card__media video'));
+check('Screen Tests UI has quote, deadline, entries and analytics', view.includes('screentest-hero') && view.includes('screen_test_entered') && view.includes('screentest-grid') && view.includes('screen_test_open') && view.includes('screen_test_vote'));
+check('Screen Tests leaderboard/voting styles shipped', css.includes('.screentest-hero') && css.includes('.screentest-card__media video') && css.includes('.screentest-vote.is-voted') && css.includes('.screentest-card__leader'));
 console.log(`\n${failed ? `${failed} failed` : 'Screen Tests checks passed'}`);
 process.exitCode = failed ? 1 : 0;

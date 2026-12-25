@@ -73,10 +73,17 @@ const requests = hasRequests
 const hasScreenTests = Boolean(
   db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type='table' AND name='screen_test_entries'").get(),
 );
+const hasScreenTestVotes = Boolean(
+  db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type='table' AND name='screen_test_votes'").get(),
+);
 const screenTests = hasScreenTests
   ? one(`SELECT COUNT(*) AS entries7 FROM screen_test_entries e JOIN users u ON u.id=e.user_id
       WHERE u.is_demo=0 AND e.created_at>=?`, d7)
   : { entries7: 0 };
+const screenTestVotes = hasScreenTestVotes
+  ? one(`SELECT COUNT(*) AS votes7 FROM screen_test_votes v JOIN users u ON u.id=v.voter_id
+      WHERE u.is_demo=0 AND v.created_at>=?`, d7)
+  : { votes7: 0 };
 const subs = one(`SELECT COUNT(DISTINCT s.user_id) AS active FROM subscriptions s JOIN users u ON u.id=s.user_id
   WHERE u.is_demo=0 AND s.status='active' AND (s.is_lifetime=1 OR s.expires_at>?)`, now).active;
 
@@ -131,7 +138,7 @@ const report = {
   },
   money: { activeSubscribers: subs },
   requests: { active: requests.active || 0, new7: requests.new7 || 0, responses7: requests.responses7 || 0 },
-  screenTests: { entries7: screenTests.entries7 || 0 },
+  screenTests: { entries7: screenTests.entries7 || 0, votes7: screenTestVotes.votes7 || 0 },
   traffic: {
     visits7: visits.hits || 0,
     uniqueVisitors7: visits.uniques || 0,
@@ -160,7 +167,7 @@ if (json) {
   console.log(`  Вовлечение: лайков 7д ${report.engagement.likes7} (пред. ${report.engagement.likesPrev7}), взаимных пар 7д ${report.engagement.mutualPairs7}, просмотров 7д ${report.engagement.views7}`);
   console.log(`  Диалоги: новых 7д ${report.engagement.newConversations7}, сообщений 7д ${report.engagement.messages7}`);
   console.log(`  Запросы: активных ${report.requests.active}, новых 7д ${report.requests.new7}, откликов 7д ${report.requests.responses7}`);
-  console.log(`  Кинопробы недели: новых участий 7д ${report.screenTests.entries7}`);
+  console.log(`  Кинопробы недели: новых участий 7д ${report.screenTests.entries7}, голосов 7д ${report.screenTests.votes7}`);
   console.log(`  Переписка с ответом обоих участников за 30д: ${report.dialogue.twoWayConversations30}/${report.dialogue.conversations30} (${report.dialogue.replyRatePct}%)`);
   console.log(`\nДЕНЬГИ И ТРАФИК`);
   console.log(`  Активных подписчиков: ${report.money.activeSubscribers}`);

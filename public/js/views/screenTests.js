@@ -30,15 +30,20 @@ export async function renderScreenTests(root) {
   }
 
   function entryCard(entry) {
+    const voteControl = entry.isOwn
+      ? `<span class="screentest-vote screentest-vote--own" aria-label="Голосовать за кинопробу">${icon('heart')}<span>${entry.votes}</span></span>`
+      : `<button class="screentest-vote${entry.voted ? ' is-voted' : ''}" type="button" data-vote-id="${esc(entry.id)}" aria-pressed="${entry.voted}" aria-label="Голосовать за кинопробу">${icon('heart')}<span>${entry.votes}</span></button>`;
     return `
       <article class="screentest-card ${entry.isOwn ? 'is-own' : ''}">
         <a href="#/u/${esc(entry.user.id)}" class="screentest-card__media" aria-label="Открыть анкету">
           <video src="${esc(entry.video.url)}"${entry.video.poster ? ` poster="${esc(entry.video.poster)}"` : ''} muted loop playsinline preload="metadata" autoplay></video>
           ${entry.isOwn ? '<span class="screentest-card__own">Ты в кадре</span>' : ''}
+          ${entry.isLeading ? '<span class="screentest-card__leader">Лидер недели</span>' : ''}
         </a>
         <div class="screentest-card__body">
           ${entry.punchline ? `<p class="screentest-card__punchline" data-i18n-skip>${esc(entry.punchline)}</p>` : ''}
           <div class="screentest-card__author"><b data-i18n-skip>${esc(entry.user.name || 'Участник')}${entry.user.age ? `, ${esc(entry.user.age)}` : ''}</b><span>${esc(entry.user.city || '')}</span></div>
+          <div class="screentest-card__vote">${voteControl}</div>
         </div>
       </article>`;
   }
@@ -86,6 +91,24 @@ export async function renderScreenTests(root) {
       link.addEventListener('click', (event) => {
         event.preventDefault();
         navigate(link.getAttribute('href').slice(1));
+      });
+    });
+    host.querySelectorAll('[data-vote-id]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        if (!store.me) {
+          openAuth({});
+          return;
+        }
+        button.disabled = true;
+        try {
+          const result = await api.post(`/api/screen-tests/${encodeURIComponent(button.dataset.voteId)}/vote`);
+          metrikaGoal('screen_test_vote', { week: state.weekKey, voted: result.voted });
+          toast(result.voted ? 'Голос учтён' : 'Голос снят', 'ok');
+          await load();
+        } catch (error) {
+          button.disabled = false;
+          toast(error.message || 'Не получилось', 'error');
+        }
       });
     });
     metrikaGoal('screen_test_open', { week: state.weekKey });

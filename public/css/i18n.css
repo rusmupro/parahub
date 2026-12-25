@@ -1,0 +1,57 @@
+/* Language selectors for the landing and app. */
+.lang-select {
+  min-height: 36px;
+  max-width: 132px;
+  padding: 7px 26px 7px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background-color: var(--yellow);
+  color: var(--ink);
+  font-family: var(--font-display, inherit);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.lang-select:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.profile-language {
+  margin-bottom: 14px;
+}
+
+.lang-select--compact {
+  max-width: 102px;
+  min-height: 32px;
+  padding: 6px 20px 6px 8px;
+  font-size: 9px;
+}
+
+.profile-language .lang-select {
+  width: 100%;
+  max-width: none;
+  border-radius: 12px;
+  background-color: var(--paper-hi);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .nav__actions .lang-select {
+    max-width: 104px;
+  }
+}
+
+@media (max-width: 520px) {
+  .nav__actions .lang-select {
+    max-width: 78px;
+    padding-left: 8px;
+    font-size: 9px;
+  }
+}

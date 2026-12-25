@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { getLocale, languageSelectHtml } from '../i18n.js';
 import { isPremium, store } from '../store.js';
 import { navigate } from '../router.js';
 import {
@@ -36,6 +37,7 @@ export async function renderFeed(root) {
       <header class="topbar">
         <div class="brand"><img class="brand__logo" src="/img/logo.svg" alt="PARAHUB" /></div>
         <div class="topbar__spacer"></div>
+        ${languageSelectHtml(getLocale(), 'lang-select--compact')}
         <button class="showcase-toggle" type="button" data-action="showcase" aria-pressed="false">Витрина</button>
         <button class="icon-btn" data-action="filters" aria-label="Фильтры">${icon('sliders')}</button>
       </header>

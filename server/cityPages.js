@@ -218,6 +218,13 @@ export function sitemapXml() {
   const today = new Date().toISOString().slice(0, 10);
   const urls = [
     `${base}/`,
+    `${base}/be/`,
+    `${base}/tt/`,
+    `${base}/kk/`,
+    `${base}/xal/`,
+    `${base}/en/`,
+    `${base}/zh/`,
+    `${base}/sah/`,
     `${base}/download/`,
     `${base}/cities`,
     ...cityDirectory().map((city) => `${base}/city/${encodeURIComponent(city.slug)}`),

@@ -34,6 +34,15 @@
     <meta name="twitter:description" content="10 секунд живого видео о себе и своём деле. Не только про любовь: заяви о навыке и таланте. 18+." />
     <meta name="twitter:image" content="https://parahub.ru/img/og-cover.jpg" />
     <link rel="canonical" href="https://parahub.ru/" />
+    <link rel="alternate" hreflang="ru" href="https://parahub.ru/" />
+    <link rel="alternate" hreflang="be" href="https://parahub.ru/be/" />
+    <link rel="alternate" hreflang="tt" href="https://parahub.ru/tt/" />
+    <link rel="alternate" hreflang="kk" href="https://parahub.ru/kk/" />
+    <link rel="alternate" hreflang="xal" href="https://parahub.ru/xal/" />
+    <link rel="alternate" hreflang="en" href="https://parahub.ru/en/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://parahub.ru/zh/" />
+    <link rel="alternate" hreflang="sah" href="https://parahub.ru/sah/" />
+    <link rel="alternate" hreflang="x-default" href="https://parahub.ru/" />
     <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />
     <meta name="msvalidate.01" content="8735CA040974683A4B1DA6F34B71997D" />
     <link rel="alternate" type="text/markdown" href="/llms.txt" title="PARAHUB для LLM" />
@@ -61,6 +70,7 @@
     <link rel="stylesheet" href="/css/showcase.css" />
     <link rel="stylesheet" href="/css/download.css" />
     <link rel="stylesheet" href="/css/motion.css" />
+    <link rel="stylesheet" href="/css/i18n.css" />
     <link rel="stylesheet" href="/css/pwa-install.css" />
   </head>
   <body>
@@ -92,6 +102,16 @@
           <a href="#live">Видео</a>
         </nav>
         <div class="nav__actions">
+          <select class="lang-select" data-lang-switch aria-label="Язык интерфейса">
+            <option value="ru" selected translate="no">Русский</option>
+            <option value="be" translate="no">Беларуская</option>
+            <option value="tt" translate="no">Татарча</option>
+            <option value="kk" translate="no">Қазақша</option>
+            <option value="xal" translate="no">Хальмг келн (бета)</option>
+            <option value="en" translate="no">English</option>
+            <option value="zh" translate="no">中文（简体）</option>
+            <option value="sah" translate="no">Саха тыла</option>
+          </select>
           <button class="chip-btn" type="button" data-install>Установить</button>
           <a class="nav__enter" href="/app?auth=login">Войти&nbsp;→</a>
         </div>

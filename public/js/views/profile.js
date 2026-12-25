@@ -24,6 +24,7 @@ import { sharedInterests } from '../compatibility.js';
 import { mountPushSettings, pushSettingsMarkup } from '../push.js';
 import { mountOnboarding, onboardingCard } from '../onboarding.js';
 import { metrikaGoal } from '../metrika.js';
+import { languageSelectHtml } from '../i18n.js';
 
 const PHT_GIFTS = [
   { id: 'heart', title: 'Сердце', price: 30, mark: 'С' },
@@ -152,6 +153,10 @@ export async function renderMe(root) {
         <div class="block">
           <div class="block__head"><h3>О себе</h3></div>
           <form data-role="edit">
+            <div class="field profile-language">
+              <span>Язык интерфейса</span>
+              ${languageSelectHtml()}
+            </div>
             <div class="form-row">
               <label class="field"><span>Имя</span><input class="input" name="name" value="${esc(me.name)}" required /></label>
               <label class="field"><span>Возраст</span><input class="input" name="age" type="number" min="18" max="99" value="${esc(me.age)}" required /></label>

@@ -8,6 +8,9 @@ import {
 } from './pwa.js';
 import { initInstallBanner } from './installBanner.js';
 import { captureSignupSource, trackVisit } from './signupSource.js';
+import { initI18n } from './i18n.js';
+
+await initI18n();
 
 captureSignupSource();
 trackVisit();

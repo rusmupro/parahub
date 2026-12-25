@@ -59,6 +59,7 @@
     <link rel="stylesheet" href="/css/landing.css" />
     <link rel="stylesheet" href="/css/download.css" />
     <link rel="stylesheet" href="/css/motion.css" />
+    <link rel="stylesheet" href="/css/i18n.css" />
   </head>
   <body class="dl-page">
     <header class="dl-top">
@@ -66,6 +67,16 @@
         <img src="/img/logo.svg" alt="PARAHUB" width="144" height="45" />
       </a>
       <nav class="dl-top__nav" aria-label="Навигация">
+        <select class="lang-select" data-lang-switch aria-label="Язык интерфейса">
+          <option value="ru" selected translate="no">Русский</option>
+          <option value="be" translate="no">Беларуская</option>
+          <option value="tt" translate="no">Татарча</option>
+          <option value="kk" translate="no">Қазақша</option>
+          <option value="xal" translate="no">Хальмг келн (бета)</option>
+          <option value="en" translate="no">English</option>
+          <option value="zh" translate="no">中文（简体）</option>
+          <option value="sah" translate="no">Саха тыла</option>
+        </select>
         <a href="/">На главную</a>
         <a href="/#showcase">Витрина</a>
         <a href="/app?from=download_page">Открыть в браузере</a>
@@ -174,5 +185,6 @@
         });
       });
     </script>
+    <script type="module" src="/js/i18n-boot.js"></script>
   </body>
 </html>

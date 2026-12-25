@@ -23,6 +23,7 @@ import { videoView } from './serialize.js';
 import { startTelegramAdminBot } from './adminBot.js';
 import { startPhtTelegramScheduler } from './pulseTelegram.js';
 import { registerSafetyRoutes } from './routes/safety.js';
+import { PAGE_LOCALE_CODES, localizedLandingHtml, localeRedirectTarget } from './i18n.js';
 import { readAdminSession } from './adminAuth.js';
 import { verifyReviewToken } from './videoReview.js';
 
@@ -148,6 +149,31 @@ async function handle(req, res) {
 
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
+  const localeMatch = /^\/(be|tt|kk|xal|en|zh|sah)(?:\/(.*))?$/.exec(pathname);
+  if (localeMatch && (req.method === 'GET' || req.method === 'HEAD')) {
+    const locale = localeMatch[1];
+    const rest = localeMatch[2];
+    if (rest === undefined) {
+      res.writeHead(302, { Location: `/${locale}/${url.search}` });
+      res.end();
+      return;
+    }
+    if (rest === '') {
+      const html = localizedLandingHtml(locale);
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Language': locale,
+        'Cache-Control': 'no-cache',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'same-origin',
+      });
+      res.end(req.method === 'HEAD' ? undefined : html);
+      return;
+    }
+    res.writeHead(302, { Location: localeRedirectTarget(locale, rest, url.search) });
+    res.end();
+    return;
+  }
   const ip = req.socket.remoteAddress || 'local';
 
   if (pathname === '/admin' || pathname === '/admin/') {

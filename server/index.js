@@ -357,6 +357,13 @@ async function handle(req, res) {
       return;
     }
   }
+  if (pathname === '/promo/cringe' || pathname === '/promo/cringe/') {
+    const campaignPage = path.join(config.publicDir, 'promo', 'cringe', 'index.html');
+    if (fs.existsSync(campaignPage)) {
+      await sendFile(req, res, campaignPage, { cacheControl: 'no-cache' });
+      return;
+    }
+  }
   const staticPath = resolveInside(config.publicDir, pathname === '/' ? '/landing.html' : pathname);
   if (staticPath && fs.existsSync(staticPath) && fs.statSync(staticPath).isFile()) {
     // no-cache keeps the SPA honest while the prototype is being edited

@@ -259,6 +259,7 @@ export function sitemapXml() {
     `${base}/journal/kak-ponyat-seryoznost`,
     `${base}/journal/parahub-na-29-yazykah`,
     `${base}/about`,
+    `${base}/promo/cringe/`,
     `${base}/legal`,
   ];
   const body = urls

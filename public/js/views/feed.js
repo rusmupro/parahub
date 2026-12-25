@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { getLocale, languageSelectHtml } from '../i18n.js';
+import { metrikaGoal } from '../metrika.js';
 import { isPremium, store } from '../store.js';
 import { navigate } from '../router.js';
 import {
@@ -106,7 +107,45 @@ export async function renderFeed(root) {
     store.feed.items = [];
     store.feed.nextCursor = null;
     scroll.innerHTML = '';
+    prependVideoNudge();
     loadPage();
+  }
+
+  function prependVideoNudge() {
+    let dismissed = false;
+    try {
+      dismissed = sessionStorage.getItem('parahub.feedVideoNudgeDismissed') === '1';
+    } catch {
+      /* private mode */
+    }
+    const needsVideo = Boolean(
+      store.me &&
+        store.stats &&
+        Number(store.stats.videos || 0) === 0 &&
+        !dismissed,
+    );
+    if (!needsVideo) return;
+    const nudge = el(`
+      <aside class="feed-nudge" data-feed-nudge>
+        <span class="feed-nudge__icon">${icon('camera')}</span>
+        <span class="feed-nudge__copy">
+          <b>Запишите видео-визитку</b>
+          <small>До 10 секунд. Смотрите в камеру и расскажите о себе в одном предложении.</small>
+        </span>
+        <a class="feed-nudge__go" href="#/me">Записать</a>
+        <button class="feed-nudge__close" type="button" aria-label="Скрыть">×</button>
+      </aside>
+    `);
+    nudge.querySelector('a').addEventListener('click', () => metrikaGoal('feed_video_nudge_click'));
+    nudge.querySelector('button').addEventListener('click', () => {
+      try {
+        sessionStorage.setItem('parahub.feedVideoNudgeDismissed', '1');
+      } catch {
+        /* private mode */
+      }
+      nudge.remove();
+    });
+    scroll.prepend(nudge);
   }
 
   function showRailHints(card, ms = 3000) {
@@ -672,6 +711,7 @@ export async function renderFeed(root) {
     loader.observe(tail);
   }
 
+  prependVideoNudge();
   await loadPage();
 
   const scrollHint = root.querySelector('.scroll-hint');

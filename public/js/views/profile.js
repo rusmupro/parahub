@@ -25,6 +25,7 @@ import { mountPushSettings, pushSettingsMarkup } from '../push.js';
 import { mountOnboarding, onboardingCard } from '../onboarding.js';
 import { metrikaGoal } from '../metrika.js';
 import { languageSelectHtml } from '../i18n.js';
+import { DIRECTOR_MODES, directorMode, defaultDirectorMode, directorPromptIndex } from '../recorderDirector.js';
 
 const PHT_GIFTS = [
   { id: 'heart', title: 'Сердце', price: 30, mark: 'С' },
@@ -329,8 +330,15 @@ export async function renderMe(root) {
           <p class="sheet__sub">До 10 секунд. Смотрите в камеру и расскажите о себе в одном предложении.</p>
         </header>
         <div class="sheet__body">
-          <div class="recorder__coach" aria-hidden="true">
-            <span>кто ты</span><span>что умеешь</span><span>что ищешь</span>
+          <div class="recorder__director" data-role="director">
+            <span class="recorder__director-title">Режиссёр 10 секунд</span>
+            <div class="recorder__modes" role="group" aria-label="Режим съёмки">
+              ${DIRECTOR_MODES.map(
+                (mode) =>
+                  `<button type="button" data-director-mode="${mode.id}" aria-pressed="false">${mode.label}</button>`,
+              ).join('')}
+            </div>
+            <div class="recorder__coach" data-role="coach" aria-live="polite"></div>
           </div>
           <div class="recorder">
             <video autoplay muted playsinline></video>
@@ -375,6 +383,38 @@ export async function renderMe(root) {
     const progressHost = sheet.querySelector('.recorder__progress');
     const progressBar = sheet.querySelector('[data-role="progress-bar"]');
     const progressLabel = sheet.querySelector('[data-role="progress-label"]');
+    const director = sheet.querySelector('[data-role="director"]');
+    const coach = sheet.querySelector('[data-role="coach"]');
+    const directorButtons = [...sheet.querySelectorAll('[data-director-mode]')];
+    let selectedDirector = defaultDirectorMode(store.me?.purpose);
+
+    const renderDirector = (active = -1) => {
+      const mode = directorMode(selectedDirector);
+      directorButtons.forEach((button) => {
+        const activeMode = button.dataset.directorMode === selectedDirector;
+        button.classList.toggle('is-active', activeMode);
+        button.setAttribute('aria-pressed', String(activeMode));
+      });
+      coach.innerHTML = mode.prompts
+        .map((prompt, index) => `<span data-prompt="${index}" class="${index === active ? 'is-active' : ''}">${prompt}</span>`)
+        .join('');
+      coach.dataset.mode = mode.id;
+    };
+    const lockDirector = (locked) => {
+      director.classList.toggle('is-recording', locked);
+      directorButtons.forEach((button) => {
+        button.disabled = locked;
+      });
+    };
+    directorButtons.forEach((button) => {
+      button.addEventListener('click', () => {
+        if (recorder?.state === 'recording') return;
+        selectedDirector = button.dataset.directorMode;
+        renderDirector();
+        metrikaGoal('recorder_director_mode', { mode: selectedDirector });
+      });
+    });
+    renderDirector();
 
     const stopStream = () => {
       clearInterval(timer);
@@ -488,6 +528,8 @@ export async function renderMe(root) {
       toggle.classList.remove('is-recording');
       timerHost.hidden = true;
       clearInterval(timer);
+      renderDirector();
+      lockDirector(false);
       hint.textContent = 'Сохраняем видео…';
     };
 
@@ -521,6 +563,7 @@ export async function renderMe(root) {
           hint.textContent = 'Запись пустая — попробуйте снова';
           toggle.disabled = false;
           switchBtn.disabled = !stream;
+          lockDirector(false);
           return;
         }
         discardPreview();
@@ -546,6 +589,7 @@ export async function renderMe(root) {
         retakeBtn.disabled = false;
         reviewActions.hidden = false;
         progressHost.hidden = true;
+        lockDirector(false);
         hint.textContent = 'Проверьте видео. Всё понравилось? Опубликуйте или перезапишите.';
       };
       recorder.start(200);
@@ -553,10 +597,18 @@ export async function renderMe(root) {
       toggle.classList.add('is-recording');
       switchBtn.disabled = true;
       timerHost.hidden = false;
+      lockDirector(true);
       hint.textContent = 'Идёт запись. Нажмите ещё раз, чтобы остановить.';
       timer = setInterval(() => {
         const seconds = Math.min(10, Math.floor((Date.now() - startedAt) / 1000));
         timerLabel.textContent = `0:${String(seconds).padStart(2, '0')}`;
+        const activePrompt = directorPromptIndex(seconds);
+        if (coach.dataset.phase !== String(activePrompt)) {
+          coach.dataset.phase = String(activePrompt);
+          coach.querySelectorAll('[data-prompt]').forEach((node) => {
+            node.classList.toggle('is-active', Number(node.dataset.prompt) === activePrompt);
+          });
+        }
         if (seconds >= 10) stop();
       }, 250);
     });
@@ -569,6 +621,8 @@ export async function renderMe(root) {
       progressHost.hidden = true;
       toggle.hidden = false;
       switchBtn.hidden = false;
+      lockDirector(false);
+      renderDirector();
       toggle.disabled = true;
       switchBtn.disabled = true;
       videoEl.pause();

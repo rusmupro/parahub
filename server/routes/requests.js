@@ -2,6 +2,7 @@ import { db, uid, now } from '../db.js';
 import { sendJson, readJson, badRequest, notFound, HttpError } from '../http.js';
 import { requireUser, validators, rateLimit } from '../auth.js';
 import { SHOWCASE_CATEGORY_IDS } from '../showcase.js';
+import { videoView } from '../serialize.js';
 
 const REQUEST_TTL_MS = 14 * 86_400_000;
 const REQUEST_LIMIT = 3;
@@ -143,13 +144,24 @@ export function registerRequestRoutes(router) {
         .all(request.id, me.id);
     }
     sendJson(res, 200, {
-      items: rows.map((row) => ({
-        id: row.id,
-        body: row.body,
-        createdAt: row.created_at,
-        mine: row.user_id === me.id,
-        user: { id: row.user_id, name: row.name, age: row.age, city: row.city || '' },
-      })),
+      items: rows.map((row) => {
+        const videoRow = db
+          .prepare(
+            `SELECT * FROM videos
+              WHERE user_id = ? AND is_primary = 1 AND moderation_status = 'approved'
+              ORDER BY created_at DESC LIMIT 1`,
+          )
+          .get(row.user_id);
+        const media = videoRow ? videoView(videoRow) : null;
+        return {
+          id: row.id,
+          body: row.body,
+          createdAt: row.created_at,
+          mine: row.user_id === me.id,
+          user: { id: row.user_id, name: row.name, age: row.age, city: row.city || '' },
+          video: media ? { url: media.url, poster: media.poster, durationMs: media.durationMs } : null,
+        };
+      }),
     });
   });
 

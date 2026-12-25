@@ -5004,24 +5004,79 @@ html.is-telegram .tabbar {
   font-weight: 800;
 }
 
+.recorder__director {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  margin: 0 auto 10px;
+}
+
+.recorder__director-title {
+  font-family: var(--font-display);
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.recorder__modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+}
+
+.recorder__modes button {
+  padding: 5px 9px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper-hi);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  cursor: pointer;
+}
+
+.recorder__modes button.is-active {
+  background: var(--yellow, #ffd84a);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.recorder__modes button:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+
 .recorder__coach {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
-  margin: 0 auto 10px;
+  min-height: 31px;
 }
 
 .recorder__coach span {
   padding: 5px 10px;
   border: 2px solid var(--ink);
   border-radius: 999px;
-  background: var(--yellow, #ffd84a);
+  background: var(--paper-hi);
   color: var(--ink);
   font-family: var(--font-display);
   font-size: 10.5px;
   font-weight: 800;
   line-height: 1.1;
+  opacity: 0.5;
+  transition: opacity 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+
+.recorder__coach span.is-active {
+  background: var(--yellow, #ffd84a);
+  opacity: 1;
+  transform: translateY(-2px) rotate(-1deg);
+  box-shadow: 2px 2px 0 var(--ink);
 }
 
 .profile-visibility {
@@ -5312,11 +5367,38 @@ html.is-telegram .tabbar {
 }
 
 .request-response {
+  display: grid;
+  gap: 8px;
   margin-top: 10px;
   padding: 10px;
   border: 2px solid var(--ink);
   border-radius: 12px;
   background: var(--paper);
+}
+
+.request-response--video {
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: start;
+}
+
+.request-response__content {
+  min-width: 0;
+}
+
+.request-response__video {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 9 / 16;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #111;
+}
+
+.request-response__video video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .request-response__head {

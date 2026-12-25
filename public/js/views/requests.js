@@ -118,12 +118,21 @@ export async function renderRequests(root) {
         ? data.items
             .map(
               (response) => `
-          <div class="request-response">
-            <div class="request-response__head">
-              <a href="#/u/${esc(response.user.id)}" data-i18n-skip><b>${esc(response.user.name || 'Участник')}${response.user.age ? `, ${esc(response.user.age)}` : ''}</b><small>${esc(response.user.city || '')}</small></a>
-              <span>${esc(timeAgo(response.createdAt))}</span>
+          <div class="request-response${response.video ? ' request-response--video' : ''}">
+            ${
+              response.video
+                ? `<a class="request-response__video" href="#/u/${esc(response.user.id)}" aria-label="Видео-визитка">
+                    <video src="${esc(response.video.url)}"${response.video.poster ? ` poster="${esc(response.video.poster)}"` : ''} muted loop playsinline preload="metadata"></video>
+                  </a>`
+                : ''
+            }
+            <div class="request-response__content">
+              <div class="request-response__head">
+                <a href="#/u/${esc(response.user.id)}" data-i18n-skip><b>${esc(response.user.name || 'Участник')}${response.user.age ? `, ${esc(response.user.age)}` : ''}</b><small>${esc(response.user.city || '')}</small></a>
+                <span>${esc(timeAgo(response.createdAt))}</span>
+              </div>
+              <p data-i18n-skip>${esc(response.body)}</p>
             </div>
-            <p data-i18n-skip>${esc(response.body)}</p>
           </div>`,
             )
             .join('')

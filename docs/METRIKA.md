@@ -60,5 +60,6 @@
 | `request_created` | опубликован новый запрос; параметр `category` |
 | `request_response_sent` | отправлен отклик на запрос; параметр `category` |
 | `request_responses_opened` | автор открыл список откликов на свой запрос |
+| `recorder_director_mode` | выбран режим «Режиссёра 10 секунд»; параметр `mode`: dating / business / collab |
 
 Источник `from=showcase` уже сохраняется first-touch аналитикой регистрации.

@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.58.0] — 2026-12-25
+
+### AI discovery: PARAHUB для ChatGPT, Gemini, Claude, DeepSeek, Qwen, Алисы и GigaChat
+
+- Полностью обновлены `/llms.txt` и `/llms-full.txt`: актуальное позиционирование «не только про любовь», «Витрина», категории и фильтры, цены, PHT, жалобы/блокировки, PWA/Telegram/Android APK, честный статус iOS и магазинов «скоро», варианты написания PARAHUB / ПАРАХАБ / ПараХаб, FAQ и правила цитирования.
+- Добавлены `/ai.txt`, `/ai-profile.json` (схема `parahub.ai-profile.v1`) и алиасы `/.well-known/llms.txt`, `/.well-known/llms-full.txt`, `/.well-known/ai.txt`, `/.well-known/ai-profile.json`; ответы с CORS `*` и корректным Content-Type.
+- `/robots.txt` расширен до 53 групп User-agent: OpenAI/ChatGPT, Anthropic/Claude, Google/Gemini, Microsoft Copilot/Bing, Perplexity, xAI/Grok, Meta AI, Apple, Amazon, Mistral, Cohere; DeepSeek, Qwen, Kimi, Doubao/Bytespider, Baidu, Tencent Yuanbao, Zhipu, Sogou, 360; Yandex/Алиса, GigaChat, Mail.ru/VK. Публичные `/api/meta`, `/api/feed`, `/api/auth/providers` явно разрешены, остальной `/api/` закрыт.
+- Organization/WebSite/SoftwareApplication JSON-LD обновлены на главной, контентных страницах, `/about` и `/download/`: варианты названия, `knowsAbout`, `alternateName`, `downloadUrl` APK, версия 1.0.0, fileSize, features. Страница `/about` переписана про дело, таланты, «Витрину» и приложения.
+- `/sitemap.xml`: добавлены `/download/` и `<lastmod>` для всех URL. IndexNow-ключ и `tools/submit-indexnow.mjs`; проверочный `tools/verify-ai-discovery.mjs`; `docs/AI-DISCOVERY.md`.
+- Ограничение: техническая готовность и отправка URL не гарантируют индексацию конкретной моделью; кабинеты Google Search Console, Яндекс.Вебмастер, Bing Webmaster Tools и китайских поисковиков требуют подтверждения владельца.
+
 ## [1.57.1] — 2026-12-23
 
 ### Инфографика гарантированно на месте

@@ -1,22 +1,104 @@
+# PARAHUB — robots.txt
+# Public pages are open to search engines, AI assistants and answer engines.
+# Private/service API stays closed; public meta, feed and auth providers are explicitly allowed below.
+
 User-agent: *
 Allow: /
+Allow: /api/meta
+Allow: /api/feed
+Allow: /api/auth/providers
 Disallow: /api/
+Disallow: /admin
 
-# AI search, assistants and agents are welcome on public pages.
+# Named AI / answer-engine / search crawlers (Western, Chinese and Russian markets).
+
+# Западные ИИ-поисковики и ассистенты
+# OpenAI / ChatGPT
+User-agent: GPTBot
 User-agent: OAI-SearchBot
 User-agent: ChatGPT-User
-User-agent: GPTBot
+# Anthropic / Claude
 User-agent: ClaudeBot
+User-agent: Claude-SearchBot
 User-agent: Claude-User
+User-agent: anthropic-ai
+# Google / Gemini
+User-agent: Googlebot
+User-agent: Google-Extended
+User-agent: GoogleOther
+User-agent: Google-CloudVertexBot
+# Microsoft / Copilot / Bing
+User-agent: Bingbot
+User-agent: BingPreview
+User-agent: msnbot
+# Perplexity
 User-agent: PerplexityBot
 User-agent: Perplexity-User
-User-agent: Google-Extended
-User-agent: Applebot-Extended
-User-agent: CCBot
-User-agent: cohere-ai
+# xAI / Grok
+User-agent: GrokBot
+User-agent: xAI-Crawler
+# Meta AI
 User-agent: meta-externalagent
+User-agent: meta-externalfetcher
+User-agent: FacebookBot
+# Apple Intelligence
+User-agent: Applebot
+User-agent: Applebot-Extended
+# Amazon AI
+User-agent: Amazonbot
+# Mistral AI
+User-agent: MistralAI-User
+# Cohere
+User-agent: cohere-ai
+User-agent: cohere-training-data-crawler
+
+# Китайские ИИ и поисковики
+# DeepSeek
+User-agent: DeepSeekBot
+# Alibaba Qwen / Tongyi
+User-agent: QwenBot
+User-agent: TongyiBot
+# Moonshot Kimi
+User-agent: KimiBot
+User-agent: MoonshotBot
+# ByteDance Doubao
+User-agent: Bytespider
+User-agent: ByteDanceSpider
+# Baidu Ernie / Baidu Search
+User-agent: Baiduspider
+User-agent: Baiduspider-render
+User-agent: Baiduspider-image
+# Tencent Yuanbao
+User-agent: TencentBot
+User-agent: YuanbaoBot
+# Zhipu AI / ChatGLM
+User-agent: ZhipuBot
+User-agent: ChatGLMBot
+# Sogou AI Search
+User-agent: Sogou web spider
+# 360 AI Search
+User-agent: 360Spider
+
+# Российские ИИ и поисковики
+# Яндекс / Алиса / Neuro
+User-agent: YandexBot
+User-agent: YandexAdditionalBot
+User-agent: YandexImages
+User-agent: YandexRenderResourcesBot
+# GigaChat / Сбер
+User-agent: GigaChatBot
+User-agent: GigaChat-Web
+# Mail.ru / VK AI
+User-agent: MailRuBot
+User-agent: Mail.Ru
+User-agent: MailRuRobot
+
 Allow: /
+Allow: /api/meta
+Allow: /api/feed
+Allow: /api/auth/providers
 Disallow: /api/
+Disallow: /admin
 
 Sitemap: https://parahub.ru/sitemap.xml
 Host: https://parahub.ru

@@ -16,7 +16,7 @@ import { registerPushRoutes } from './routes/push.js';
 import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { registerPhtRoutes } from './routes/pht.js';
 import { findCityBySlug, renderCityPage, renderCitiesIndex, sitemapXml } from './cityPages.js';
-import { llmsTxt, llmsFullTxt } from './llms.js';
+import { llmsTxt, llmsFullTxt, aiTxt, aiProfileJson } from './llms.js';
 import { renderContentPage } from './contentPages.js';
 import { db } from './db.js';
 import { videoView } from './serialize.js';
@@ -252,13 +252,33 @@ async function handle(req, res) {
     res.end(req.method === 'HEAD' ? undefined : html);
     return;
   }
-  if (pathname === '/llms.txt' || pathname === '/llms-full.txt' || pathname === '/.well-known/llms.txt') {
-    const full = pathname === '/llms-full.txt';
+  if (
+    pathname === '/llms.txt' ||
+    pathname === '/llms-full.txt' ||
+    pathname === '/.well-known/llms.txt' ||
+    pathname === '/.well-known/llms-full.txt' ||
+    pathname === '/ai.txt' ||
+    pathname === '/.well-known/ai.txt'
+  ) {
+    const full = pathname.includes('llms-full');
+    const shortAi = pathname.includes('ai.txt');
     res.writeHead(200, {
       'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'public, max-age=600',
+      'Content-Language': 'ru-RU',
+      'Access-Control-Allow-Origin': '*',
     });
-    res.end(req.method === 'HEAD' ? undefined : full ? llmsFullTxt() : llmsTxt());
+    res.end(req.method === 'HEAD' ? undefined : full ? llmsFullTxt() : shortAi ? aiTxt() : llmsTxt());
+    return;
+  }
+  if (pathname === '/ai-profile.json' || pathname === '/.well-known/ai-profile.json') {
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=600',
+      'Content-Language': 'ru-RU',
+      'Access-Control-Allow-Origin': '*',
+    });
+    res.end(req.method === 'HEAD' ? undefined : JSON.stringify(aiProfileJson(), null, 2));
     return;
   }
   {

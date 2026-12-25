@@ -215,8 +215,10 @@ export function renderCitiesIndex() {
 
 export function sitemapXml() {
   const base = publicSiteUrl();
+  const today = new Date().toISOString().slice(0, 10);
   const urls = [
     `${base}/`,
+    `${base}/download/`,
     `${base}/cities`,
     ...cityDirectory().map((city) => `${base}/city/${encodeURIComponent(city.slug)}`),
     `${base}/znakomstva`,
@@ -231,7 +233,7 @@ export function sitemapXml() {
     `${base}/legal`,
   ];
   const body = urls
-    .map((url) => `  <url><loc>${escapeHtml(url)}</loc><changefreq>weekly</changefreq><priority>${url.includes('/city/') ? '0.8' : '1.0'}</priority></url>`)
+    .map((url) => `  <url><loc>${escapeHtml(url)}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>${url.includes('/city/') ? '0.8' : '1.0'}</priority></url>`)
     .join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`;
 }

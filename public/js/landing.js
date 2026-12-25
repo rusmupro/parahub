@@ -259,6 +259,7 @@ if (reelsGrid) {
       const fragment = document.createDocumentFragment();
       for (const { figure } of built) fragment.append(figure);
       reelsGrid.replaceChildren(fragment);
+      reelsGrid.classList.toggle('is-short', built.length < 4);
       for (const { video } of built) registerFilm(video);
       // The static note promises eight clips; hide it while the real feed is smaller.
       if (reelsNote && built.length < 8) reelsNote.hidden = true;

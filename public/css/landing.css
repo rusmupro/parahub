@@ -1719,6 +1719,12 @@ main,
   border-radius: 6px;
 }
 
+@media (min-width: 900px) {
+  .livewall__grid.is-short {
+    justify-content: center;
+  }
+}
+
 .livewall__grid::-webkit-scrollbar {
   height: 7px;
 }

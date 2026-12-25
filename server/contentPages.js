@@ -381,6 +381,13 @@ const articles = [
       <section class="content-section">
         <h2>Что дальше</h2>
         <p>Мы ищем способ закрыть оставшиеся беты через GigaChat API или носителей-редакторов, собираем отзывы о переводах и следим за индексацией новых языковых страниц. Если вы носитель калмыцкого, даргинского, кумыкского или ингушского и готовы помочь — напишите в поддержку через <a href="https://t.me/parahub_app">@parahub_app</a>.</p>
+        <figure class="content-video">
+          <video controls playsinline preload="metadata" poster="/img/parahub-29-languages.jpg" width="1080" height="1920" aria-label="Видео-тизер: PARAHUB выучил 29 языков">
+            <source src="/img/parahub-29-languages.mp4" type="video/mp4" />
+            Ваш браузер не поддерживает встроенное видео.
+          </video>
+          <figcaption>Видео-тизер PARAHUB: 29 языков за 9 секунд. Без звука — как и обещали, переводится интерфейс, а не химия.</figcaption>
+        </figure>
       </section>`,
     links: [['Живые кадры на главной', '/#live'], ['Посмотреть ленту', '/app'], ['Правила сообщества', '/legal/rules'], ['Журнал PARAHUB', '/journal']],
   },

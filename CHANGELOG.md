@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.63.0] — 2026-12-25
+
+### Видео-тизер и статья
+
+- В статью `/journal/parahub-na-29-yazykah` встроен вертикальный видео-тизер 1080×1920, 9 секунд, H.264 MP4 без звука: `public/img/parahub-29-languages.mp4` (≈0.8 МБ) + постер JPG. Сцены: 29 языков → бегущие названия языков → «24 полных каталога / 4 беты / нужна вычитка» → «Выбери свой язык» и «Переводится интерфейс. Химия — нет».
+- Исходник генерации — `tools/make-language-promo.mjs` (Node canvas + ffmpeg, детерминированные кадры). Видео прикреплено с controls/playsinline/poster, доступной подписью и fallback-текстом; стили `.content-video` в landing.css.
+- Добавлена production-проверка `tools/verify-localization-article.mjs` (статья, H1, Article JSON-LD, карточка журнала, sitemap, Range-видео, постер). Service worker v89.
+
 ## [1.62.0] — 2026-12-25
 
 ### Пост о локализации опубликован на сайте

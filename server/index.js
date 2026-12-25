@@ -23,6 +23,7 @@ import { videoView } from './serialize.js';
 import { startTelegramAdminBot } from './adminBot.js';
 import { startPhtTelegramScheduler } from './pulseTelegram.js';
 import { registerSafetyRoutes } from './routes/safety.js';
+import { registerRequestRoutes } from './routes/requests.js';
 import { PAGE_LOCALE_CODES, localizedLandingHtml, localeRedirectTarget } from './i18n.js';
 import { readAdminSession } from './adminAuth.js';
 import { verifyReviewToken } from './videoReview.js';
@@ -39,7 +40,8 @@ registerAccountRoutes(router);
 registerPushRoutes(router);
 registerAnalyticsRoutes(router);
 registerPhtRoutes(router);
-registerSafetyRoutes(router);
+  registerSafetyRoutes(router);
+  registerRequestRoutes(router);
 
 const SAFE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',

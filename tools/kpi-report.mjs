@@ -61,6 +61,10 @@ const dialogue = one(`SELECT
      AND (SELECT COUNT(DISTINCT m.sender_id) FROM messages m WHERE m.conversation_id=c.id)>=2) AS replied30,
   (SELECT COUNT(*) FROM conversations c WHERE c.created_at>=?) AS total30`, d7, d30, d30);
 const messages = one(`SELECT COUNT(*) AS c FROM messages m JOIN users u ON u.id=m.sender_id WHERE u.is_demo=0 AND m.created_at>=?`, d7).c;
+const requests = one(`SELECT
+  (SELECT COUNT(*) FROM requests r JOIN users u ON u.id=r.user_id WHERE u.is_demo=0 AND r.status='active' AND r.expires_at>?) AS active,
+  (SELECT COUNT(*) FROM requests r JOIN users u ON u.id=r.user_id WHERE u.is_demo=0 AND r.created_at>=?) AS new7,
+  (SELECT COUNT(*) FROM request_responses r JOIN users u ON u.id=r.user_id WHERE u.is_demo=0 AND r.created_at>=?) AS responses7`, now, d7, d7);
 const subs = one(`SELECT COUNT(DISTINCT s.user_id) AS active FROM subscriptions s JOIN users u ON u.id=s.user_id
   WHERE u.is_demo=0 AND s.status='active' AND (s.is_lifetime=1 OR s.expires_at>?)`, now).active;
 
@@ -114,6 +118,7 @@ const report = {
     replyRatePct: pct(dialogue.replied30, dialogue.total30),
   },
   money: { activeSubscribers: subs },
+  requests: { active: requests.active || 0, new7: requests.new7 || 0, responses7: requests.responses7 || 0 },
   traffic: {
     visits7: visits.hits || 0,
     uniqueVisitors7: visits.uniques || 0,
@@ -141,6 +146,7 @@ if (json) {
   console.log(`  Видео за 24ч среди новых за 30д: ${activated}/${cohort.length} (${report.activation.recordWithin24hPct}%)`);
   console.log(`  Вовлечение: лайков 7д ${report.engagement.likes7} (пред. ${report.engagement.likesPrev7}), взаимных пар 7д ${report.engagement.mutualPairs7}, просмотров 7д ${report.engagement.views7}`);
   console.log(`  Диалоги: новых 7д ${report.engagement.newConversations7}, сообщений 7д ${report.engagement.messages7}`);
+  console.log(`  Запросы: активных ${report.requests.active}, новых 7д ${report.requests.new7}, откликов 7д ${report.requests.responses7}`);
   console.log(`  Переписка с ответом обоих участников за 30д: ${report.dialogue.twoWayConversations30}/${report.dialogue.conversations30} (${report.dialogue.replyRatePct}%)`);
   console.log(`\nДЕНЬГИ И ТРАФИК`);
   console.log(`  Активных подписчиков: ${report.money.activeSubscribers}`);

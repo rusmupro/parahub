@@ -6,6 +6,7 @@ import { renderFeed } from './views/feed.js';
 import { renderChats, renderChat } from './views/chats.js';
 import { renderMe, renderUser } from './views/profile.js';
 import { renderLikes } from './views/likes.js';
+import { renderRequests } from './views/requests.js';
 import { renderAdmin } from './views/admin.js';
 import { renderPulse } from './views/pulse.js';
 import { renderMatch } from './views/match.js';
@@ -84,6 +85,7 @@ async function redirectToFallback() {
 const ROUTES = [
   { pattern: /^\/feed\/?$/, tab: 'feed', title: 'Лента', render: (root) => renderFeed(root) },
   { pattern: /^\/likes\/?$/, tab: 'likes', title: 'Симпатии', render: (root) => renderLikes(root) },
+  { pattern: /^\/requests\/?$/, tab: 'requests', title: 'Запросы', render: (root) => renderRequests(root) },
   { pattern: /^\/pulse\/?$/, tab: 'pulse', title: 'Пульс', render: (root) => renderPulse(root) },
   { pattern: /^\/match\/([A-Za-z0-9]+)\/?$/, tab: 'pulse', title: 'Совпадём?', render: (root, code) => renderMatch(root, code) },
   { pattern: /^\/chats\/?$/, tab: 'chats', title: 'Сообщения', render: (root) => renderChats(root) },
@@ -163,6 +165,7 @@ function renderTabbar(active, hidden = false) {
   tabbar.innerHTML = [
     tabButton({ id: 'feed', label: 'Лента', iconName: 'play' }),
     tabButton({ id: 'likes', label: 'Симпатии', iconName: 'heart' }),
+    tabButton({ id: 'requests', label: 'Запросы', iconName: 'send' }),
     tabButton({ id: 'pulse', label: 'Пульс', iconName: 'pulse' }),
     tabButton({ id: 'chats', label: 'Чаты', iconName: 'message', badge: unread > 9 ? '9+' : unread || '' }),
     tabButton({ id: 'me', label: 'Анкета', iconName: 'user' }),

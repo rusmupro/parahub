@@ -6,6 +6,7 @@ User-agent: *
 Allow: /
 Allow: /api/meta
 Allow: /api/feed
+Allow: /api/reels
 Allow: /api/auth/providers
 Disallow: /api/
 Disallow: /admin
@@ -96,6 +97,7 @@ User-agent: MailRuRobot
 Allow: /
 Allow: /api/meta
 Allow: /api/feed
+Allow: /api/reels
 Allow: /api/auth/providers
 Disallow: /api/
 Disallow: /admin

@@ -590,7 +590,13 @@
             <h2 class="livewall__title reveal" id="livewall-title">В ленте — не картинки.<br /><span class="serif">Живые люди.</span></h2>
             <p class="livewall__note reveal">Восемь видео из ленты PARAHUB. С камеры, без монтажа, до 10 секунд — как есть.</p>
           </div>
-          <div class="livewall__grid">
+          <div class="livewall__railbar reveal" data-reels-controls hidden>
+            <div class="livewall__railnav">
+              <button class="livewall__railbtn" type="button" data-reels-prev aria-label="Назад">←</button>
+              <button class="livewall__railbtn" type="button" data-reels-next aria-label="Далее">→</button>
+            </div>
+          </div>
+          <div class="livewall__grid" data-reels-grid tabindex="0" aria-label="Живые кадры">
             <figure class="liveclip reveal">
               <video src="/media/videos/artem.mp4" poster="/media/posters/artem.jpg" muted loop playsinline preload="none" aria-label="Видео-визитка: Артём, 28 лет, Новосибирск"></video>
               <figcaption><b>Артём, 28</b><span>Новосибирск</span></figcaption>

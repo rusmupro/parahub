@@ -33,9 +33,9 @@ export function trackMetrikaPage(path, title) {
 }
 
 /** Send a JS goal to Metrika. List of goal ids: docs/METRIKA.md. Never throws. */
-export function metrikaGoal(name) {
+export function metrikaGoal(name, params) {
   try {
-    if (typeof window.ym === 'function') window.ym(METRIKA_ID, 'reachGoal', name);
+    if (typeof window.ym === 'function') window.ym(METRIKA_ID, 'reachGoal', name, params);
   } catch {
     /* analytics is best-effort */
   }

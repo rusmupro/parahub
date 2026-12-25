@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.61.0] — 2026-12-25
+
+### Горизонтальная лента реальных вертикальных видео
+
+- На лендинге секция «Живые кадры» стала горизонтальной лентой с вертикальными роликами 9:16: flex + overflow-x, scroll-snap, стрелки «Назад/Далее», клавиатура ArrowLeft/Right, мобильная ширина сторис, автопауза вне экрана.
+- Новый публичный `GET /api/reels?limit=8`: только approved-видео совершеннолетних публичных не-демо анкет (тестовый «Видео Бот» исключён). Отдаёт только id, имя, возраст, город, ссылку на анкету и медиа `url/poster/durationMs` — без bio, контактов, интересов, caption и лайков. Кэш public max-age=60.
+- JS строит карточки через createElement/textContent, подписи помечены data-i18n-skip, ведёт на `/app#/u/<id>`, а при ошибке или менее 8 роликов остаётся статический SEO-fallback. `robots.txt` и AI-discovery разрешают `/api/reels`.
+- Аналитика: Metrika goals `locale_switch`, `locale_auto_detected`, `locale_load_failed`, `live_reel_open` (с параметрами). `metrikaGoal()` научился передавать параметры.
+- В CI добавлена офлайн-проверка целостности 29 локалей `node tools/verify-i18n.mjs --catalogs-only`; новые проверки `tools/verify-reels.mjs` и документация `docs/REELS.md`, `docs/POST-localization-29.md`. Service worker v86.
+
 ## [1.60.0] — 2026-12-25
 
 ### Ещё 21 язык народов России

@@ -7,6 +7,8 @@
  * hundreds of templates. User-generated content containers are skipped.
  */
 
+import { metrikaGoal } from './metrika.js';
+
 export const LOCALES = [
   { code: 'ru', label: 'Русский', htmlLang: 'ru', ogLocale: 'ru_RU', google: 'ru' },
   { code: 'be', label: 'Беларуская', htmlLang: 'be', ogLocale: 'be_BY', google: 'be' },
@@ -70,20 +72,20 @@ function normalizeLocale(raw) {
 
 function detectLocale() {
   const query = normalizeLocale(new URLSearchParams(location.search).get('lang'));
-  if (query) return query;
+  if (query) return { code: query, source: 'query' };
   const html = normalizeLocale(document.documentElement.lang);
-  if (html && html !== 'ru') return html;
+  if (html && html !== 'ru') return { code: html, source: 'html' };
   try {
     const saved = normalizeLocale(localStorage.getItem(STORAGE_KEY));
-    if (saved) return saved;
+    if (saved) return { code: saved, source: 'saved' };
   } catch {
     /* private mode */
   }
   for (const candidate of navigator.languages || [navigator.language]) {
     const code = normalizeLocale(candidate);
-    if (code) return code;
+    if (code) return { code, source: 'navigator' };
   }
-  return 'ru';
+  return { code: 'ru', source: 'default' };
 }
 
 export function getLocale() {
@@ -117,7 +119,8 @@ function writeLocale(code, navigate) {
 }
 
 export function setLocale(code, { navigate = true } = {}) {
-  if (!LOCALE_CODES.includes(code)) return;
+  if (!LOCALE_CODES.includes(code) || code === current) return;
+  metrikaGoal('locale_switch', { locale: code, from: current });
   try {
     localStorage.setItem(STORAGE_KEY, code);
   } catch {
@@ -268,7 +271,8 @@ function onMutations(mutations) {
 export async function initI18n() {
   if (initialized) return current;
   initialized = true;
-  current = detectLocale();
+  const detected = detectLocale();
+  current = detected.code;
   const meta = localeMeta(current);
   document.documentElement.lang = meta.htmlLang;
   try {
@@ -296,7 +300,12 @@ export async function initI18n() {
         attributes: true,
         attributeFilter: TRANSLATABLE_ATTRIBUTES,
       });
+      if (detected.source === 'navigator' && !sessionStorage.getItem('parahub.locale.autoTracked')) {
+        sessionStorage.setItem('parahub.locale.autoTracked', '1');
+        metrikaGoal('locale_auto_detected', { locale: current });
+      }
     } catch (error) {
+      metrikaGoal('locale_load_failed', { locale: current });
       console.warn('[i18n] fallback to Russian:', error.message);
       current = 'ru';
       document.documentElement.lang = 'ru';

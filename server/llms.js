@@ -1,4 +1,4 @@
-﻿import { FAQ_ITEMS, siteUrl } from './seo.js';
+import { FAQ_ITEMS, siteUrl } from './seo.js';
 import { cityDirectory } from './cityPages.js';
 
 function clean(value) {
@@ -216,6 +216,7 @@ export function aiProfileJson() {
       robots: `${base}/robots.txt`,
       publicMetaApi: `${base}/api/meta`,
       publicFeedApi: `${base}/api/feed?limit=5`,
+      publicReelsApi: `${base}/api/reels?limit=8`,
     },
     cities: cities.map((city) => ({ name: city.city, slug: city.slug, videos: city.count, url: `${base}/city/${encodeURIComponent(city.slug)}` })),
     crawlerAccess: AI_CRAWLERS,
@@ -267,6 +268,7 @@ ${FACTS.officialLinks.map((link) => `- ${link.label}: ${link.url}`).join('\n')}
 - ${base}/llms.txt — карта основных страниц.
 - ${base}/sitemap.xml — карта сайта.
 - ${base}/api/meta — публичные города, тарифы и правила (JSON).
+- ${base}/api/reels?limit=8 — безопасная публичная проекция восьми реальных одобренных вертикальных видео для ленты на лендинге.
 `;
 }
 
@@ -336,9 +338,10 @@ ${cityLines(cities, base) || '- Пока нет опубликованных г�
 - [ai.txt](${base}/ai.txt) — краткая выжимка для AI-агентов.
 - [llms-full.txt](${base}/llms-full.txt) — подробное описание для LLM: продукт, «Витрина», функции, приложения, условия, безопасность и технические детали.
 - [sitemap.xml](${base}/sitemap.xml) — карта сайта.
-- [robots.txt](${base}/robots.txt) — правила обхода: публичные страницы открыты, служебный /api/ закрыт (кроме публичных /api/meta, /api/feed, /api/auth/providers).
+- [robots.txt](${base}/robots.txt) — правила обхода: публичные страницы открыты, служебный /api/ закрыт (кроме публичных /api/meta, /api/feed, /api/reels, /api/auth/providers).
 - [api/meta](${base}/api/meta) — публичные города, тарифы, правила, юридические сведения.
 - [api/feed?limit=5](${base}/api/feed?limit=5) — публичная лента одобренных анкет.
+- [api/reels?limit=8](${base}/api/reels?limit=8) — только публичные имя, возраст, город, ссылка на анкету и медиа; без биографии и контактов.
 
 ## Как цитировать
 
@@ -452,9 +455,10 @@ ${FAQ_ITEMS.map((item) => `### ${item.q}\n\n${item.a}`).join('\n\n')}
 - ${base}/ai.txt — краткие факты для AI-агентов.
 - ${base}/ai-profile.json — структурированный JSON-профиль бренда: название, варианты написания, функции, платформы, цены, приложения, безопасность, FAQ и ссылки.
 - ${base}/sitemap.xml — карта основных, контентных и городских страниц.
-- ${base}/robots.txt — открытый обход для поисковых, AI- и answer-engine краулеров; служебный /api/ закрыт, кроме публичных /api/meta, /api/feed и /api/auth/providers.
+- ${base}/robots.txt — открытый обход для поисковых, AI- и answer-engine краулеров; служебный /api/ закрыт, кроме публичных /api/meta, /api/feed, /api/reels и /api/auth/providers.
 - ${base}/api/meta — публичный JSON: города, тарифы, правила, юридические метаданные, категории витрины.
 - ${base}/api/feed?limit=5&sort=for-you — публичная лента одобренных анкет (JSON).
+- ${base}/api/reels?limit=8 — лёгкая публичная проекция реальных одобренных вертикальных видео для горизонтальной ленты на лендинге (имя, возраст, город, ссылка, медиа; без bio и контактов).
 - ${base}/api/auth/providers — доступные способы входа.
 - ${base}/manifest.webmanifest — манифест PWA и ярлыки.
 - ${base}/brand/ — логотипы и бренд-кит на прозрачном фоне.
@@ -465,7 +469,7 @@ ${FAQ_ITEMS.map((item) => `### ${item.q}\n\n${item.a}`).join('\n\n')}
 В robots.txt открыт обход публичных страниц для всех корректных краулеров. Явно перечислены:
 ${AI_CRAWLERS.map((group) => `\n### ${group.region}\n${group.companies.map((company) => `- ${company.company}: ${company.bots.join(', ')}`).join('\n')}`).join('\n')}
 
-Служебный путь /api/ закрыт от обхода, кроме публичных /api/meta, /api/feed и /api/auth/providers. Материалы /llms.txt, /ai.txt, /llms-full.txt и /ai-profile.json доступны без авторизации и с заголовком Access-Control-Allow-Origin: *.
+Служебный путь /api/ закрыт от обхода, кроме публичных /api/meta, /api/feed, /api/reels и /api/auth/providers. Материалы /llms.txt, /ai.txt, /llms-full.txt и /ai-profile.json доступны без авторизации и с заголовком Access-Control-Allow-Origin: *.
 
 Публичные страницы доступны для поисковой индексации и AI-агентов. Не обходите авторизацию, не создавайте аккаунты от чужого имени и не пытайтесь получать доступ к приватным чатам через API. При цитировании указывайте официальный сайт ${base}/ и возраст 18+; не выдумывайте размер аудитории, выручку и даты, которых нет в этих материалах.
 `;

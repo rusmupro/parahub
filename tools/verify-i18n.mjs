@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const base = (process.argv[2] || 'https://parahub.ru').replace(/\/+$/, '');
+const offline = process.argv.includes('--catalogs-only');
+const base = (process.argv.slice(2).find((arg) => !arg.startsWith('--')) || 'https://parahub.ru').replace(/\/+$/, '');
 const source = JSON.parse(fs.readFileSync(path.join(root, 'locales/ru-source.json'), 'utf8')).strings.map((item) => item.text);
 let failed = 0;
 const check = (name, ok, extra = '') => {
@@ -33,6 +34,10 @@ check('xal: no broken placeholders', Object.entries(xal).every(([key, value]) =>
 for (const locale of ['dar', 'kum', 'inh']) {
   const map = JSON.parse(fs.readFileSync(path.join(root, `locales/raw/${locale}.json`), 'utf8'));
   check(`${locale}: beta placeholder catalog present, Russian fallback while translation is pending`, Object.keys(map).length === 0);
+}
+if (offline) {
+  console.log(`\n${failed ? `${failed} failed` : `Catalog integrity passed for ${full.length} full locales and 4 betas`}`);
+  process.exit(failed ? 1 : 0);
 }
 
 const expected = [

@@ -162,6 +162,41 @@ export function registerFeedRoutes(router) {
     });
   });
 
+  // Small, public, PII-light projection of the real feed for the landing reel
+  // rail. Only approved adult profiles with a primary moderated video appear;
+  // bios, contacts, interests and viewer-specific state are intentionally omitted.
+  router.get('/api/reels', async ({ res, url }) => {
+    const limit = Math.min(12, Math.max(1, Math.floor(Number(url.searchParams.get('limit')) || 8)));
+    const rows = db
+      .prepare(
+        `SELECT u.id AS profile_id, u.name AS profile_name, u.age AS profile_age, u.city AS profile_city,
+                v.*
+           FROM users u
+           JOIN videos v ON v.user_id = u.id AND v.is_primary = 1
+          WHERE u.age >= 18
+            AND u.discoverable = 1
+            AND u.moderation_status = 'approved'
+            AND u.is_demo = 0
+            AND u.name NOT LIKE 'Видео%Бот%'
+            AND v.moderation_status = 'approved'
+          ORDER BY v.created_at DESC
+          LIMIT ?`,
+      )
+      .all(limit);
+    const items = rows.map((row) => {
+      const media = videoView(row);
+      return {
+        id: row.profile_id,
+        name: row.profile_name,
+        age: row.profile_age,
+        city: row.profile_city || '',
+        href: `/app#/u/${encodeURIComponent(row.profile_id)}`,
+        video: { url: media.url, poster: media.poster || null, durationMs: media.durationMs || 0 },
+      };
+    });
+    sendJson(res, 200, { items }, { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' });
+  });
+
   router.get('/api/profiles/:id', async ({ res, params, user }) => {
     const row = db.prepare('SELECT * FROM users WHERE id = ?').get(params.id);
     if (!row) throw notFound('Профиль не найден');

@@ -23,9 +23,11 @@ jobs:
       - name: Install runtime dependencies
         run: npm install --no-audit --no-fund
       - name: API and PHT contract tests
-        run: |
+        run: | 
           node test/api.test.js
           node test/pht.test.js
+      - name: Localization catalog integrity
+        run: node tools/verify-i18n.mjs --catalogs-only
 
   deploy:
     needs: test

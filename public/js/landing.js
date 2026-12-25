@@ -8,7 +8,8 @@ import {
 } from './pwa.js';
 import { initInstallBanner } from './installBanner.js';
 import { captureSignupSource, trackVisit } from './signupSource.js';
-import { initI18n } from './i18n.js';
+import { getLocale, initI18n } from './i18n.js';
+import { metrikaGoal } from './metrika.js';
 
 await initI18n();
 
@@ -154,24 +155,116 @@ onScroll();
 window.addEventListener('scroll', onScroll, { passive: true });
 
 /* ---------- play the reel only while it is on screen ---------- */
-const videos = [...document.querySelectorAll('video')];
-if ('IntersectionObserver' in window) {
-  const filmObserver = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        const video = entry.target;
-        if (entry.isIntersecting) {
-          video.play().catch(() => {});
-        } else {
-          video.pause();
-        }
-      }
-    },
-    { threshold: 0.25 },
-  );
-  videos.forEach((video) => filmObserver.observe(video));
-} else {
-  videos.forEach((video) => video.play().catch(() => {}));
+const filmObserver =
+  'IntersectionObserver' in window
+    ? new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            const video = entry.target;
+            if (entry.isIntersecting) {
+              video.play().catch(() => {});
+            } else {
+              video.pause();
+            }
+          }
+        },
+        { threshold: 0.25 },
+      )
+    : null;
+
+function registerFilm(video) {
+  if (filmObserver) filmObserver.observe(video);
+  else video.play().catch(() => {});
+}
+
+[...document.querySelectorAll('video')].forEach(registerFilm);
+
+/* ---------- horizontal rail with real, moderated feed reels ---------- */
+const reelsGrid = document.querySelector('[data-reels-grid]');
+const reelsControls = document.querySelector('[data-reels-controls]');
+
+if (reelsGrid) {
+  const prevButton = document.querySelector('[data-reels-prev]');
+  const nextButton = document.querySelector('[data-reels-next]');
+  const reelGap = () => {
+    const style = getComputedStyle(reelsGrid);
+    return Number.parseFloat(style.columnGap || style.gap) || 0;
+  };
+  const reelStep = () => {
+    const first = reelsGrid.querySelector('.liveclip');
+    return (first ? first.getBoundingClientRect().width : reelsGrid.clientWidth * 0.8) + reelGap();
+  };
+  const syncReelButtons = () => {
+    const max = Math.max(0, reelsGrid.scrollWidth - reelsGrid.clientWidth);
+    if (prevButton) prevButton.disabled = reelsGrid.scrollLeft <= 4;
+    if (nextButton) nextButton.disabled = reelsGrid.scrollLeft >= max - 4;
+  };
+  const scrollReels = (direction) => {
+    reelsGrid.scrollBy({ left: direction * reelStep(), behavior: 'smooth' });
+  };
+
+  prevButton?.addEventListener('click', () => scrollReels(-1));
+  nextButton?.addEventListener('click', () => scrollReels(1));
+  reelsGrid.addEventListener('scroll', syncReelButtons, { passive: true });
+  reelsGrid.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    scrollReels(event.key === 'ArrowLeft' ? -1 : 1);
+  });
+  window.addEventListener('resize', syncReelButtons);
+
+  const realReel = (item) => {
+    const videoUrl = typeof item?.video?.url === 'string' ? item.video.url : '';
+    const href = typeof item?.href === 'string' && item.href.startsWith('/app#/u/') ? item.href : '';
+    if (!videoUrl.startsWith('/media/videos/') || !href) return null;
+
+    const figure = document.createElement('figure');
+    figure.className = 'liveclip';
+    const link = document.createElement('a');
+    link.className = 'liveclip__link';
+    link.href = href;
+    link.addEventListener('click', () => metrikaGoal('live_reel_open', { locale: getLocale() }));
+    const video = document.createElement('video');
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.src = videoUrl;
+    if (typeof item.video.poster === 'string' && item.video.poster.startsWith('/media/posters/')) {
+      video.poster = item.video.poster;
+    }
+    const caption = document.createElement('figcaption');
+    caption.setAttribute('data-i18n-skip', '');
+    const name = document.createElement('b');
+    name.textContent = `${String(item.name || 'PARAHUB')}, ${Number(item.age) || ''}`.replace(/, $/, '');
+    const city = document.createElement('span');
+    city.textContent = String(item.city || '');
+    caption.append(name, city);
+    link.append(video, caption);
+    figure.append(link);
+    return { figure, video };
+  };
+
+  const loadRealReels = async () => {
+    try {
+      const response = await fetch('/api/reels?limit=8', { headers: { Accept: 'application/json' } });
+      if (!response.ok) return;
+      const data = await response.json();
+      const items = Array.isArray(data.items) ? data.items.slice(0, 8) : [];
+      const built = items.map(realReel).filter(Boolean);
+      // Keep the eight static SEO fallback cards unless a full real rail is ready.
+      if (built.length < 8) return;
+      const fragment = document.createDocumentFragment();
+      for (const { figure } of built) fragment.append(figure);
+      reelsGrid.replaceChildren(fragment);
+      for (const { video } of built) registerFilm(video);
+      if (reelsControls) reelsControls.hidden = false;
+      requestAnimationFrame(syncReelButtons);
+    } catch {
+      /* Curated static fallback stays usable if the public API is unavailable. */
+    }
+  };
+  void loadRealReels();
 }
 
 /* ---------- promo film sound toggle ---------- */

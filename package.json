@@ -1,6 +1,6 @@
 {
   "name": "parahub",
-  "version": "1.63.0",
+  "version": "1.64.0",
   "private": true,
   "type": "module",
   "description": "PARAHUB — живые видео-знакомства. 10 секунд настоящего видео с камеры вместо бесконечных анкет. PWA, Telegram Mini App, Яндекс ID и VK ID.",
@@ -33,6 +33,7 @@
     "submit:indexnow": "node tools/submit-indexnow.mjs",
     "verify:i18n": "node tools/verify-i18n.mjs",
     "verify:reels": "node tools/verify-reels.mjs",
-    "verify:article": "node tools/verify-localization-article.mjs"
+    "verify:article": "node tools/verify-localization-article.mjs",
+    "kpi": "node tools/kpi-report.mjs"
   }
 }

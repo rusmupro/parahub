@@ -82,6 +82,7 @@ export function meView(user) {
       createdAt: user.created_at,
       profileCompleted: Boolean(user.profile_completed_at),
       isAdmin: Boolean(user.is_admin),
+      showInReels: Boolean(user.featured_reels ?? 1),
       moderationStatus: user.moderation_status || 'approved',
     },
     subscription: subscriptionView(sub),

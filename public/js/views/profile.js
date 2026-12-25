@@ -157,6 +157,13 @@ export async function renderMe(root) {
               <span>Язык интерфейса</span>
               ${languageSelectHtml()}
             </div>
+            <label class="profile-visibility">
+              <input type="checkbox" name="showInReels" ${me.showInReels !== false ? 'checked' : ''} />
+              <span>
+                <b>Показывать видео на главной</b>
+                <small>Видео видят все: лента открыта без регистрации.</small>
+              </span>
+            </label>
             <div class="form-row">
               <label class="field"><span>Имя</span><input class="input" name="name" value="${esc(me.name)}" required /></label>
               <label class="field"><span>Возраст</span><input class="input" name="age" type="number" min="18" max="99" value="${esc(me.age)}" required /></label>
@@ -292,6 +299,7 @@ export async function renderMe(root) {
           .map((item) => item.trim())
           .filter(Boolean)
           .slice(0, 8),
+        showInReels: data.showInReels === 'on',
       });
       await refreshMe();
       if (saved?.referralReward?.rewarded) {
@@ -321,6 +329,9 @@ export async function renderMe(root) {
           <p class="sheet__sub">До 10 секунд. Смотрите в камеру и расскажите о себе в одном предложении.</p>
         </header>
         <div class="sheet__body">
+          <div class="recorder__coach" aria-hidden="true">
+            <span>кто ты</span><span>что умеешь</span><span>что ищешь</span>
+          </div>
           <div class="recorder">
             <video autoplay muted playsinline></video>
             <button class="recorder__flip" type="button" data-action="switch-camera" aria-label="Переключить камеру" disabled>${icon('refresh')}<span>Сменить камеру</span></button>

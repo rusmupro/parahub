@@ -177,6 +177,7 @@ export function registerFeedRoutes(router) {
             AND u.discoverable = 1
             AND u.moderation_status = 'approved'
             AND u.is_demo = 0
+            AND u.featured_reels = 1
             AND u.name NOT LIKE 'Видео%Бот%'
             AND v.moderation_status = 'approved'
           ORDER BY v.created_at DESC

@@ -85,6 +85,11 @@ export function registerProfileRoutes(router) {
       fields.push('interests = ?');
       values.push(JSON.stringify(interests));
     }
+    if (body.showInReels !== undefined) {
+      if (typeof body.showInReels !== 'boolean') throw badRequest('Некорректная настройка показа на главной');
+      fields.push('featured_reels = ?');
+      values.push(body.showInReels ? 1 : 0);
+    }
 
     if (fields.length) {
       db.prepare(`UPDATE users SET ${fields.join(', ')} WHERE id = ?`).run(...values, me.id);

@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS users (
   looking_for   TEXT DEFAULT 'Общение',
   is_demo       INTEGER DEFAULT 0,
   is_admin      INTEGER NOT NULL DEFAULT 0,
+  featured_reels INTEGER NOT NULL DEFAULT 1,
   moderation_status TEXT NOT NULL DEFAULT 'approved',
   moderated_at  INTEGER,
   moderated_by  TEXT,
@@ -172,6 +173,11 @@ if (!userColumns.includes('business_category')) {
 }
 if (!userColumns.includes('business_link')) {
   db.exec('ALTER TABLE users ADD COLUMN business_link TEXT');
+}
+if (!userColumns.includes('featured_reels')) {
+  // Existing and new users can appear in the landing "Живые кадры" rail;
+  // they can switch this off in their profile at any time.
+  db.exec('ALTER TABLE users ADD COLUMN featured_reels INTEGER NOT NULL DEFAULT 1');
 }
 
 const messageColumns = db.prepare('PRAGMA table_info(messages)').all().map((column) => column.name);

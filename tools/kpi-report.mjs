@@ -61,10 +61,15 @@ const dialogue = one(`SELECT
      AND (SELECT COUNT(DISTINCT m.sender_id) FROM messages m WHERE m.conversation_id=c.id)>=2) AS replied30,
   (SELECT COUNT(*) FROM conversations c WHERE c.created_at>=?) AS total30`, d7, d30, d30);
 const messages = one(`SELECT COUNT(*) AS c FROM messages m JOIN users u ON u.id=m.sender_id WHERE u.is_demo=0 AND m.created_at>=?`, d7).c;
-const requests = one(`SELECT
-  (SELECT COUNT(*) FROM requests r JOIN users u ON u.id=r.user_id WHERE u.is_demo=0 AND r.status='active' AND r.expires_at>?) AS active,
-  (SELECT COUNT(*) FROM requests r JOIN users u ON u.id=r.user_id WHERE u.is_demo=0 AND r.created_at>=?) AS new7,
-  (SELECT COUNT(*) FROM request_responses r JOIN users u ON u.id=r.user_id WHERE u.is_demo=0 AND r.created_at>=?) AS responses7`, now, d7, d7);
+const hasRequests = Boolean(
+  db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type='table' AND name='requests'").get(),
+);
+const requests = hasRequests
+  ? one(`SELECT
+      (SELECT COUNT(*) FROM requests r JOIN users u ON u.id=r.user_id WHERE u.is_demo=0 AND r.status='active' AND r.expires_at>?) AS active,
+      (SELECT COUNT(*) FROM requests r JOIN users u ON u.id=r.user_id WHERE u.is_demo=0 AND r.created_at>=?) AS new7,
+      (SELECT COUNT(*) FROM request_responses r JOIN users u ON u.id=r.user_id WHERE u.is_demo=0 AND r.created_at>=?) AS responses7`, now, d7, d7)
+  : { active: 0, new7: 0, responses7: 0 };
 const subs = one(`SELECT COUNT(DISTINCT s.user_id) AS active FROM subscriptions s JOIN users u ON u.id=s.user_id
   WHERE u.is_demo=0 AND s.status='active' AND (s.is_lifetime=1 OR s.expires_at>?)`, now).active;
 

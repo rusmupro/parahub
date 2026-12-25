@@ -257,6 +257,7 @@ export function sitemapXml() {
     `${base}/journal/kak-zapisat-video-vizitku`,
     `${base}/journal/pervoe-svidanie-bezopasnost`,
     `${base}/journal/kak-ponyat-seryoznost`,
+    `${base}/journal/parahub-na-29-yazykah`,
     `${base}/about`,
     `${base}/legal`,
   ];

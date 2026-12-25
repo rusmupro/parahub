@@ -149,7 +149,7 @@ async function handle(req, res) {
 
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
-  const localeMatch = /^\/(be|tt|kk|xal|en|zh|sah)(?:\/(.*))?$/.exec(pathname);
+  const localeMatch = new RegExp(`^/(${PAGE_LOCALE_CODES.filter((code) => code !== 'ru').join('|')})(?:/(.*))?$`).exec(pathname);
   if (localeMatch && (req.method === 'GET' || req.method === 'HEAD')) {
     const locale = localeMatch[1];
     const rest = localeMatch[2];

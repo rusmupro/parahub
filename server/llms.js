@@ -1,4 +1,4 @@
-import { FAQ_ITEMS, siteUrl } from './seo.js';
+﻿import { FAQ_ITEMS, siteUrl } from './seo.js';
 import { cityDirectory } from './cityPages.js';
 
 function clean(value) {
@@ -166,6 +166,27 @@ const FACTS = {
     { code: 'en', label: 'English', url: 'https://parahub.ru/en/' },
     { code: 'zh', label: '中文（简体）', url: 'https://parahub.ru/zh/' },
     { code: 'sah', label: 'Саха тыла', url: 'https://parahub.ru/sah/' },
+    { code: 'ba', label: 'Башҡортса', url: 'https://parahub.ru/ba/' },
+    { code: 'ce', label: 'Нохчийн', url: 'https://parahub.ru/ce/' },
+    { code: 'cv', label: 'Чӑвашла', url: 'https://parahub.ru/cv/' },
+    { code: 'udm', label: 'Удмурт кыл', url: 'https://parahub.ru/udm/' },
+    { code: 'bua', label: 'Буряад хэлэн', url: 'https://parahub.ru/bua/' },
+    { code: 'tyv', label: 'Тыва дыл', url: 'https://parahub.ru/tyv/' },
+    { code: 'os', label: 'Ирон ӕвзаг', url: 'https://parahub.ru/os/' },
+    { code: 'mhr', label: 'Олык марий', url: 'https://parahub.ru/mhr/' },
+    { code: 'kv', label: 'Коми кыв', url: 'https://parahub.ru/kv/' },
+    { code: 'krl', label: 'Karjalan kieli', url: 'https://parahub.ru/krl/' },
+    { code: 'av', label: 'Авар мацӀ', url: 'https://parahub.ru/av/' },
+    { code: 'dar', label: 'Дарган мез', url: 'https://parahub.ru/dar/', status: 'beta-partial' },
+    { code: 'kum', label: 'Къумукъ тил', url: 'https://parahub.ru/kum/', status: 'beta-partial' },
+    { code: 'lez', label: 'Лезги чӀал', url: 'https://parahub.ru/lez/' },
+    { code: 'inh', label: 'ГӀалгӀай мотт', url: 'https://parahub.ru/inh/', status: 'beta-partial' },
+    { code: 'kbd', label: 'Къэбэрдей-черкесыбзэ', url: 'https://parahub.ru/kbd/' },
+    { code: 'krc', label: 'Къарачай-малкъар тил', url: 'https://parahub.ru/krc/' },
+    { code: 'ady', label: 'Адыгабзэ', url: 'https://parahub.ru/ady/' },
+    { code: 'kjh', label: 'Хакас тілі', url: 'https://parahub.ru/kjh/' },
+    { code: 'alt', label: 'Алтай тил', url: 'https://parahub.ru/alt/' },
+    { code: 'crh', label: 'Къырымтатар тили', url: 'https://parahub.ru/crh/' },
   ],
   notTrue: [
     'PARAHUB — не только сайт знакомств и не брачное агентство: есть витрина дела, навыков и талантов.',
@@ -261,7 +282,7 @@ Canonical: ${base}/
 Language: ru-RU
 Last updated: ${updatedDate()}
 
-Языки интерфейса и лендинга: русский, беларуская, татарча, қазақша, хальмг келн (бета), English, 中文（简体）, саха тыла. Полные каталоги: ru, be, tt, kk, en, zh, sah. Калмыцкий xal — бета с частичным покрытием, остальные строки показываются по-русски. Локализованные страницы: ${FACTS.localizedLanguages.map((item) => item.url).join(', ')}. Язык приложения переключается в профиле и в верхней панели ленты, запоминается и определяется по языку устройства. Для китайского используется упрощённый китайский (zh-CN). Языки оригинальных пользовательских видео и анкет не переводятся автоматически.
+Языки интерфейса и лендинга: 29 локалей — ru (базовый), be, tt, kk, xal (бета), en, zh, sah, ba, ce, cv, udm, bua, tyv, os, mhr (луговой марийский), kv, krl, av, dar (бета), kum (бета), lez, inh (бета), kbd, krc, ady, kjh, alt, crh. Полные машинные каталоги: все, кроме xal, dar, kum, inh. Калмыцкий xal — бета: локализован лендинг и стартовые экраны. Даргинский dar, кумыкский kum и ингушский inh — бета-заглушки без полного каталога: доступный перевод нужен от носителей или из другого сервиса. Локализованные страницы: https://parahub.ru/ и /<код>/. Язык приложения переключается в профиле и в верхней панели ленты, запоминается и определяется по языку устройства. Для китайского используется упрощённый китайский (zh-CN). Языки оригинальных пользовательских видео и анкет не переводятся автоматически.
 
 ## В одном запросе
 
@@ -382,7 +403,7 @@ PARAHUB — не только сайт знакомств и не только �
 
 ## Платформы и приложения
 
-- Языки лендинга и интерфейса: русский (ru), беларуская (be), татарча (tt), қазақша (kk), хальмг келн (xal, бета), English (en), 简体中文 (zh), саха тыла (sah). Полные каталоги: be, tt, kk, en, zh, sah. Калмыцкий xal — частичный бета-каталог (навигация, первый запуск, PWA и вход), остальное показывается по-русски. Локализованные лендинги: ${FACTS.localizedLanguages.map((item) => `${item.url} (${item.code})`).join(', ')}. Для остальных страниц выбранный язык применяется через параметр ?lang= и запоминается в localStorage. Пользовательские видео, имена, биографии и сообщения не переводятся автоматически.
+- Языки лендинга и интерфейса: 29 локалей — ru (базовый), be, tt, kk, xal (бета), en, zh, sah, ba, ce, cv, udm, bua, tyv, os, mhr (луговой марийский), kv, krl, av, dar (бета), kum (бета), lez, inh (бета), kbd, krc, ady, kjh, alt, crh. Полные машинные каталоги: все, кроме xal, dar, kum, inh. Калмыцкий xal — бета с локализованным лендингом и стартовыми экранами. Даргинский dar, кумыкский kum и ингушский inh — бета-заглушки без полного каталога. Локализованные лендинги: https://parahub.ru/ и /<код>/ для каждого языка. Для остальных страниц выбранный язык применяется через параметр ?lang= и запоминается в localStorage. Пользовательские видео, имена, биографии и сообщения не переводятся автоматически.
 - Веб-версия: ${base}/app
 - PWA: установка на Android/десктоп через браузер; на iPhone — «Поделиться» → «На экран „Домой“».
 - Telegram Mini App и бот: https://t.me/parahub_app. Бот присылает уведомления о лайках, сообщениях и проверке видео; доступны команды /profile, /digest, /digest_off, /pulse, /pulse_on, /pulse_off, /duo, /help.

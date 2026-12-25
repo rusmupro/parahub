@@ -16,6 +16,27 @@ export const LOCALES = [
   { code: 'en', label: 'English', htmlLang: 'en', ogLocale: 'en_US', google: 'en' },
   { code: 'zh', label: '中文（简体）', htmlLang: 'zh-CN', ogLocale: 'zh_CN', google: 'zh-CN' },
   { code: 'sah', label: 'Саха тыла', htmlLang: 'sah', ogLocale: 'sah_RU', google: 'sah' },
+  { code: 'ba', label: 'Башҡортса', htmlLang: 'ba', ogLocale: 'ba_RU', google: 'ba' },
+  { code: 'ce', label: 'Нохчийн', htmlLang: 'ce', ogLocale: 'ce_RU', google: 'ce' },
+  { code: 'cv', label: 'Чӑвашла', htmlLang: 'cv', ogLocale: 'cv_RU', google: 'cv' },
+  { code: 'udm', label: 'Удмурт кыл', htmlLang: 'udm', ogLocale: 'udm_RU', google: 'udm' },
+  { code: 'bua', label: 'Буряад хэлэн', htmlLang: 'bua', ogLocale: 'bua_RU', google: 'bua' },
+  { code: 'tyv', label: 'Тыва дыл', htmlLang: 'tyv', ogLocale: 'tyv_RU', google: 'tyv' },
+  { code: 'os', label: 'Ирон ӕвзаг', htmlLang: 'os', ogLocale: 'os_RU', google: 'os' },
+  { code: 'mhr', label: 'Олык марий', htmlLang: 'mhr', ogLocale: 'mhr_RU', google: 'mhr' },
+  { code: 'kv', label: 'Коми кыв', htmlLang: 'kv', ogLocale: 'kv_RU', google: 'kv' },
+  { code: 'krl', label: 'Karjalan kieli', htmlLang: 'krl', ogLocale: 'krl_RU', google: 'krl' },
+  { code: 'av', label: 'Авар мацӀ', htmlLang: 'av', ogLocale: 'av_RU', google: 'av' },
+  { code: 'dar', label: 'Дарган мез (бета)', htmlLang: 'dar', ogLocale: 'dar_RU', google: 'dar', beta: true },
+  { code: 'kum', label: 'Къумукъ тил (бета)', htmlLang: 'kum', ogLocale: 'kum_RU', google: 'kum', beta: true },
+  { code: 'lez', label: 'Лезги чӀал', htmlLang: 'lez', ogLocale: 'lez_RU', google: 'lez' },
+  { code: 'inh', label: 'ГӀалгӀай мотт (бета)', htmlLang: 'inh', ogLocale: 'inh_RU', google: 'inh', beta: true },
+  { code: 'kbd', label: 'Къэбэрдей-черкесыбзэ', htmlLang: 'kbd', ogLocale: 'kbd_RU', google: 'kbd' },
+  { code: 'krc', label: 'Къарачай-малкъар тил', htmlLang: 'krc', ogLocale: 'krc_RU', google: 'krc' },
+  { code: 'ady', label: 'Адыгабзэ', htmlLang: 'ady', ogLocale: 'ady_RU', google: 'ady' },
+  { code: 'kjh', label: 'Хакас тілі', htmlLang: 'kjh', ogLocale: 'kjh_RU', google: 'kjh' },
+  { code: 'alt', label: 'Алтай тил', htmlLang: 'alt', ogLocale: 'alt_RU', google: 'alt' },
+  { code: 'crh', label: 'Къырымтатар тили', htmlLang: 'crh', ogLocale: 'crh_RU', google: 'crh' },
 ];
 export const LOCALE_CODES = LOCALES.map((item) => item.code);
 const STORAGE_KEY = 'parahub.locale';
@@ -38,13 +59,12 @@ function normalizeLocale(raw) {
   const value = String(raw || '').trim().toLowerCase().replace('_', '-');
   if (!value) return '';
   if (value === 'zh' || value.startsWith('zh-')) return 'zh';
-  if (value.startsWith('be')) return 'be';
-  if (value.startsWith('tt')) return 'tt';
-  if (value.startsWith('kk')) return 'kk';
   if (value.startsWith('xal') || value.startsWith('kalm')) return 'xal';
   if (value.startsWith('sah') || value.startsWith('sak')) return 'sah';
-  if (value.startsWith('en')) return 'en';
-  if (value.startsWith('ru')) return 'ru';
+  for (const item of LOCALES) {
+    const code = item.code.toLowerCase();
+    if (value === code || value.startsWith(code + '-') || value.startsWith(item.htmlLang.toLowerCase())) return item.code;
+  }
   return '';
 }
 
@@ -109,7 +129,7 @@ export function setLocale(code, { navigate = true } = {}) {
   }
   const url = new URL(location.href);
   url.searchParams.delete('lang');
-  const prefix = /^\/(be|tt|kk|xal|en|zh|sah)(?:\/|$)/.exec(url.pathname);
+  const prefix = new RegExp(`^/(${LOCALE_CODES.filter((code) => code !== 'ru').join('|')})(?:/|$)`).exec(url.pathname);
   const isLanding = url.pathname === '/' || Boolean(prefix);
   if (isLanding) {
     url.pathname = code === 'ru' ? '/' : `/${code}/`;

@@ -17,7 +17,7 @@ try {
 }
 const items = Array.isArray(data.items) ? data.items : [];
 check('GET /api/reels → 200 JSON', response.status === 200 && /application\/json/.test(response.headers.get('content-type') || ''), `HTTP ${response.status}`);
-check('real reels API returns eight approved public videos', items.length === 8, `got ${items.length}`);
+check('real reels API returns available approved public videos (1–8)', items.length >= 1 && items.length <= 8, `got ${items.length}`);
 check('public cache header is enabled', /public/.test(response.headers.get('cache-control') || ''), response.headers.get('cache-control') || 'missing');
 
 const allowedItem = ['id', 'name', 'age', 'city', 'href', 'video'];
@@ -50,7 +50,7 @@ if (items[0]?.video?.url) {
 }
 
 const html = await (await fetch(`${base}/`)).text();
-check('landing has the data hook for real reels', html.includes('data-reels-grid') && html.includes('data-reels-controls'));
+check('landing has the data hook for real reels', html.includes('data-reels-grid') && html.includes('data-reels-controls') && html.includes('data-reels-note'));
 const js = await (await fetch(`${base}/js/landing.js`)).text();
 check('landing JavaScript loads /api/reels and builds safe anchors with textContent', js.includes('/api/reels?limit=8') && js.includes("link.href = href") && js.includes('textContent ='));
 const css = await (await fetch(`${base}/css/landing.css`)).text();

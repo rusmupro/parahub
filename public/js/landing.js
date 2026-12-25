@@ -182,6 +182,7 @@ function registerFilm(video) {
 /* ---------- horizontal rail with real, moderated feed reels ---------- */
 const reelsGrid = document.querySelector('[data-reels-grid]');
 const reelsControls = document.querySelector('[data-reels-controls]');
+const reelsNote = document.querySelector('[data-reels-note]');
 
 if (reelsGrid) {
   const prevButton = document.querySelector('[data-reels-prev]');
@@ -252,12 +253,15 @@ if (reelsGrid) {
       const data = await response.json();
       const items = Array.isArray(data.items) ? data.items.slice(0, 8) : [];
       const built = items.map(realReel).filter(Boolean);
-      // Keep the eight static SEO fallback cards unless a full real rail is ready.
-      if (built.length < 8) return;
+      // Show only real, approved, non-demo profiles. If none are available yet,
+      // keep the curated static SEO fallback cards.
+      if (built.length < 1) return;
       const fragment = document.createDocumentFragment();
       for (const { figure } of built) fragment.append(figure);
       reelsGrid.replaceChildren(fragment);
       for (const { video } of built) registerFilm(video);
+      // The static note promises eight clips; hide it while the real feed is smaller.
+      if (reelsNote && built.length < 8) reelsNote.hidden = true;
       if (reelsControls) reelsControls.hidden = false;
       requestAnimationFrame(syncReelButtons);
     } catch {

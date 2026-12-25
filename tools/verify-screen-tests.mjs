@@ -34,5 +34,6 @@ const requests = await (await fetch(`${base}/js/views/requests.js`)).text();
 check('Kinoprob entry link visible in Requests', requests.includes('href="#/screen-tests"') && requests.includes('Кинопробы'));
 check('Screen Tests UI has quote, deadline, entries and analytics', view.includes('screentest-hero') && view.includes('screen_test_entered') && view.includes('screentest-grid') && view.includes('screen_test_open') && view.includes('screen_test_vote'));
 check('Screen Tests leaderboard/voting styles shipped', css.includes('.screentest-hero') && css.includes('.screentest-card__media video') && css.includes('.screentest-vote.is-voted') && css.includes('.screentest-card__leader'));
+check('full-screen Screen Tests show is shipped', view.includes('openShow') && view.includes('screen_test_watch') && view.includes("ArrowDown") && view.includes('pointerdown') && css.includes('.screentest-show__stage') && css.includes('screentest-heart-pop'));
 console.log(`\n${failed ? `${failed} failed` : 'Screen Tests checks passed'}`);
 process.exitCode = failed ? 1 : 0;

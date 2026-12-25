@@ -24,7 +24,7 @@ for (const locale of full) {
   check(`${locale}: no broken interpolation placeholders`, mismatch.length === 0, `${mismatch.length} broken`);
 }
 const xal = JSON.parse(fs.readFileSync(path.join(root, 'locales/raw/xal.json'), 'utf8'));
-check(`xal: partial beta catalog present (${Object.keys(xal).length} strings)`, Object.keys(xal).length >= 72);
+check(`xal: partial beta catalog present (${Object.keys(xal).length} strings)`, Object.keys(xal).length >= 300);
 check('xal: no broken placeholders', Object.entries(xal).every(([key, value]) => placeholders(key) === placeholders(value)));
 
 const expected = [

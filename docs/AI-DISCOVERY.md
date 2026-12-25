@@ -95,3 +95,18 @@ node tools/submit-indexnow.mjs
 - Не публиковались платные объявления и не отправлялись письма в редакции ИИ.
 - Обещания «попасть в топ-15» нет: честный результат — доступность для обхода,
   машинночитаемые факты и отправка URL через IndexNow.
+
+## Результат отправки 25 декабря 2026
+
+После деплоя 1.58.0 `tools/submit-indexnow.mjs` отправил **19 публичных URL**
+из sitemap:
+
+- `https://api.indexnow.org/indexnow` → **HTTP 202 Accepted**;
+- `https://yandex.com/indexnow` → **HTTP 202**, `{ "success": true }`.
+
+Дополнительно проверены устаревшие/недоступные публичные пинги без кабинета:
+Google `ping?sitemap` вернул HTTP 404 (Google отключил sitemap ping в 2023),
+Baidu `ping.baidu.com/sitemap.xml` вернул HTTP 500. Для Google, Baidu, Sogou,
+360, Bing Webmaster и Яндекс.Вебмастера владельцу нужно подтвердить сайт в
+кабинете и отправить sitemap/URL вручную. IndexNow уже передал URL Bing,
+Яндексу и партнёрам.

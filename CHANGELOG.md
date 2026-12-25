@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.58.1] — 2026-12-25
+
+### Исправление запросов «арахаб» / «парахаб»
+
+- В `llms.txt`, `llms-full.txt`, `ai.txt` и `ai-profile.json` добавлены `commonMisspellings: арахаб, парахаб, para hub` и пояснение, что официальное название — PARAHUB. Так ИИ-ассистенты смогут исправлять распространённые опечатки и находить parahub.ru.
+
 ## [1.58.0] — 2026-12-25
 
 ### AI discovery: PARAHUB для ChatGPT, Gemini, Claude, DeepSeek, Qwen, Алисы и GigaChat

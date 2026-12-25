@@ -61,5 +61,7 @@
 | `request_response_sent` | отправлен отклик на запрос; параметр `category` |
 | `request_responses_opened` | автор открыл список откликов на свой запрос |
 | `recorder_director_mode` | выбран режим «Режиссёра 10 секунд»; параметр `mode`: dating / business / collab |
+| `screen_test_open` | открыт экран «Кинопробы недели»; параметр `week` |
+| `screen_test_entered` | пользователь отправил свою видео-визитку в кинопробу недели; параметр `week` |
 
 Источник `from=showcase` уже сохраняется first-touch аналитикой регистрации.

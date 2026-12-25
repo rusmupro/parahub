@@ -11,6 +11,7 @@ export async function renderRequests(root) {
       <header class="hdr">
         <h1>Запросы</h1>
         <div class="hdr__spacer"></div>
+        <a class="request-new-btn request-new-btn--sparkles" href="#/screen-tests">${icon('sparkles')} Кинопробы</a>
         ${store.me ? `<button class="request-new-btn" type="button" data-action="new-request">${icon('plus')} Новый запрос</button>` : ''}
       </header>
       <div class="scroll" id="requests-body">

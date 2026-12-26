@@ -29,6 +29,14 @@ if (ref) {
   } catch {
     /* private mode */
   }
+  if (/^[A-Z0-9_-]{3,40}$/.test(ref)) {
+    void fetch('/api/referrals/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: ref, source: 'link' }),
+      keepalive: true,
+    }).catch(() => {});
+  }
   document.querySelectorAll('a[href^="/app"]').forEach((link) => {
     const url = new URL(link.getAttribute('href'), location.origin);
     url.searchParams.set('ref', ref);

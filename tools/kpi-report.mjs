@@ -95,6 +95,18 @@ const merchOrders = hasMerchOrders
       COALESCE(SUM(CASE WHEN payment_method='prh' AND created_at>=? THEN price_prh ELSE 0 END),0) AS prhSpent7
     FROM merch_orders`, d7)
   : { reserved: 0, reservedPrh: 0, reservedRub: 0, prhSpent7: 0 };
+const referrals7 = one(`SELECT COUNT(*) AS invites7,
+  COALESCE(SUM(CASE WHEN reward_days > 0 THEN 1 ELSE 0 END),0) AS completed7,
+  COALESCE(SUM(CASE WHEN reward_days > 0 THEN reward_days ELSE 0 END),0) AS rewardDays7
+  FROM referrals WHERE created_at >= ?`, d7);
+const hasReferralEvents = Boolean(
+  db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type='table' AND name='referral_events'").get(),
+);
+const referralEvents7 = hasReferralEvents
+  ? one(`SELECT COALESCE(SUM(CASE WHEN source='qr' THEN 1 ELSE 0 END),0) AS qrScans7,
+      COALESCE(SUM(CASE WHEN source='link' THEN 1 ELSE 0 END),0) AS linkVisits7
+      FROM referral_events WHERE created_at >= ?`, d7)
+  : { qrScans7: 0, linkVisits7: 0 };
 const subs = one(`SELECT COUNT(DISTINCT s.user_id) AS active FROM subscriptions s JOIN users u ON u.id=s.user_id
   WHERE u.is_demo=0 AND s.status='active' AND (s.is_lifetime=1 OR s.expires_at>?)`, now).active;
 
@@ -156,6 +168,13 @@ const report = {
     reservedPrh: merchOrders.reservedPrh || 0,
     prhSpent7: merchOrders.prhSpent7 || 0,
   },
+  referrals: {
+    invites7: referrals7.invites7 || 0,
+    completed7: referrals7.completed7 || 0,
+    rewardDays7: referrals7.rewardDays7 || 0,
+    qrScans7: referralEvents7.qrScans7 || 0,
+    linkVisits7: referralEvents7.linkVisits7 || 0,
+  },
   traffic: {
     visits7: visits.hits || 0,
     uniqueVisitors7: visits.uniques || 0,
@@ -186,6 +205,7 @@ if (json) {
   console.log(`  Запросы: активных ${report.requests.active}, новых 7д ${report.requests.new7}, откликов 7д ${report.requests.responses7}`);
   console.log(`  Кинопробы недели: новых участий 7д ${report.screenTests.entries7}, голосов 7д ${report.screenTests.votes7}`);
   console.log(`  Мерч: активных броней ${report.merch.reserved} (₽ ${report.merch.reservedRub}, PRH ${report.merch.reservedPrh}), списано PRH 7д ${report.merch.prhSpent7}`);
+  console.log(`  Рефералы: приглашено 7д ${report.referrals.invites7}, дошли до награды ${report.referrals.completed7} (+${report.referrals.rewardDays7} дней), QR-сканов 7д ${report.referrals.qrScans7}, переходов по ссылке 7д ${report.referrals.linkVisits7}`);
   console.log(`  Переписка с ответом обоих участников за 30д: ${report.dialogue.twoWayConversations30}/${report.dialogue.conversations30} (${report.dialogue.replyRatePct}%)`);
   console.log(`\nДЕНЬГИ И ТРАФИК`);
   console.log(`  Активных подписчиков: ${report.money.activeSubscribers}`);

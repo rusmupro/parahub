@@ -159,3 +159,73 @@ export function referralStats(userId) {
     })),
   };
 }
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS referral_events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    referrer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code        TEXT NOT NULL,
+    source      TEXT NOT NULL DEFAULT 'link',
+    created_at  INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_referral_events_referrer ON referral_events(referrer_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_referral_events_code ON referral_events(code, created_at);
+`);
+
+/** Canonical origin for share links (reverse-proxy aware). */
+export function requestOrigin(req) {
+  const proto =
+    String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() ||
+    (req.socket.encrypted ? 'https' : 'http');
+  const host =
+    String(req.headers['x-forwarded-host'] || req.headers.host || 'parahub.ru')
+      .split(',')[0]
+      .trim();
+  return `${proto}://${host}`.replace(/\/+$/, '');
+}
+
+export function referralLinks(req, code) {
+  const origin = requestOrigin(req);
+  const safeCode = encodeURIComponent(String(code || '').toUpperCase());
+  return {
+    inviteUrl: `${origin}/?ref=${safeCode}`,
+    qrUrl: `${origin}/r/${safeCode}?src=qr`,
+    qrImageUrl: '/api/referrals/qr.png?format=card',
+    qrSquareUrl: '/api/referrals/qr.png?format=square',
+  };
+}
+
+/**
+ * Record a public landing click or QR scan. Unknown/invalid codes are ignored
+ * silently so bots cannot probe codes and public trackers stay idempotent-ish.
+ */
+export function recordReferralEvent(inviteCode, source = 'link', at = now()) {
+  const code = String(inviteCode || '').trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,40}$/.test(code)) return { tracked: false };
+  const referrer = db.prepare('SELECT id FROM users WHERE ref_code = ?').get(code);
+  if (!referrer) return { tracked: false };
+  const cleanSource = ['qr', 'link'].includes(source) ? source : 'link';
+  db.prepare('INSERT INTO referral_events (referrer_id, code, source, created_at) VALUES (?,?,?,?)').run(
+    referrer.id,
+    code,
+    cleanSource,
+    at,
+  );
+  return { tracked: true, source: cleanSource };
+}
+
+export function referralEventStats(userId) {
+  const rows = db
+    .prepare(
+      `SELECT source, COUNT(*) AS count, MAX(created_at) AS last_at
+         FROM referral_events WHERE referrer_id = ? GROUP BY source`,
+    )
+    .all(userId);
+  const stats = { qrScans: 0, linkVisits: 0, lastEventAt: null };
+  for (const row of rows) {
+    if (row.source === 'qr') stats.qrScans = row.count;
+    if (row.source === 'link') stats.linkVisits = row.count;
+    if (!stats.lastEventAt || row.last_at > stats.lastEventAt) stats.lastEventAt = row.last_at;
+  }
+  return stats;
+}

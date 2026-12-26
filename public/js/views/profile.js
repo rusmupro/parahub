@@ -720,7 +720,9 @@ function renderVideoPreview(host, video) {
 
 function referralCard(refData) {
   const ref = refData || { code: '', invited: 0, daysEarned: 0 };
-  const link = ref.code ? `${location.origin}/?ref=${ref.code}` : '';
+  const link = ref.inviteUrl || (ref.code ? `${location.origin}/?ref=${ref.code}` : '');
+  const qrCard = ref.qrImageUrl || '/api/referrals/qr.png?format=card';
+  const qrSquare = ref.qrSquareUrl || '/api/referrals/qr.png?format=square';
   const rewardDays = ref.rewardDays || 7;
   return `
     <div class="block">
@@ -737,11 +739,26 @@ function referralCard(refData) {
         <input class="input" readonly value="${esc(link)}" data-role="ref-link" aria-label="Ваша ссылка" />
         <button class="btn btn--ghost" type="button" data-action="copy-ref">Копировать</button>
       </div>
+      <div class="ref-qr">
+        <a class="ref-qr__card" href="${esc(qrCard)}" target="_blank" rel="noopener" aria-label="Открыть карточку с QR-кодом">
+          <img src="${esc(qrCard)}" alt="QR-код PARAHUB с логотипом внутри для приглашения друга" width="1080" height="1350" loading="lazy" />
+        </a>
+        <div class="ref-qr__side">
+          <b>${icon('sparkles')} Твой QR</b>
+          <p>Внутри QR-кода — логотип PARAHUB. Сканируй сам или покажи другу.</p>
+          <div class="ref-qr__downloads">
+            <a class="btn btn--ghost" href="${esc(qrSquare)}&download=1" download="parahub-ref-${esc(ref.code)}-qr.png">Скачать QR</a>
+            <a class="btn btn--ghost" href="${esc(qrCard)}&download=1" download="parahub-ref-${esc(ref.code)}-story.png">Карточка для сторис</a>
+          </div>
+        </div>
+      </div>
       <div class="ref-stats">
         <span>Приглашено: <b>${ref.invited}</b></span>
         ${ref.pending ? `<span>Ждут заполнения профиля: <b>${ref.pending}</b></span>` : ''}
         <span>Бонусных дней: <b>${ref.daysEarned}</b></span>
         ${ref.code ? `<span>Код: <b>${esc(ref.code)}</b></span>` : ''}
+        <span>Сканов QR: <b>${ref.qrScans || 0}</b></span>
+        <span>Переходов по ссылке: <b>${ref.linkVisits || 0}</b></span>
       </div>
     </div>`;
 }

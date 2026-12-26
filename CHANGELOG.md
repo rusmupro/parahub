@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.72.0] — 2026-12-26
+
+### Реферальная ссылка + QR с логотипом PARAHUB
+
+- `/api/referrals` больше не отдаёт пустой inviteUrl: возвращает канонический `https://parahub.ru/?ref=CODE`, короткий `qrUrl=/r/CODE?src=qr`, qrImageUrl (card) и qrSquareUrl. В профиле поле ссылки использует этот inviteUrl.
+- Новый `/api/referrals/qr.png?format=square|card&size=1200` (только для вошедшего, свой ref_code): PNG 1200×1200 или готовый сторис-макет 1080×1350. В центре QR — фирменный знак PARAHUB (эхо-сердце с play) на белой плашке; correction H, quiet zone 4, без сглаживания. `download=1` — attachment.
+- `/r/:code?src=qr` пишет referral_events и редиректит на `/?ref=CODE&utm_source=qr`; landing.js трекает `/?ref=CODE` как link. `/api/referrals` показывает qrScans/linkVisits/lastEventAt; в профиле — QR-превью, кнопки «Скачать QR»/«Карточка для сторис» и счётчики.
+- Таблица referral_events, KPI-воронка referrals7 (invites/completed/rewardDays/QR/link). Прежняя награда не менялась: +7 дней PARAHUB+ и 50 PHT пригласившему после заполнения профиля, 15 PHT приглашённому. 6 новых строк переведены (4052).
+- Зависимости: qrcode-generator 2.0.4 (runtime), jsqr 1.4.0 (dev, проверка декодирования). `tools/verify-referral-qr.mjs` декодирует оба PNG и проверяет production-контракт. docs/REFERRALS-QR.md. SW v98.
+
 ## [1.71.0] — 2026-12-26
 
 ### PARAHUB MERCH · коллекция 01 «СКОРО»

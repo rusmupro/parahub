@@ -4,7 +4,7 @@ import { sendJson, readJson, badRequest, notFound, HttpError } from '../http.js'
 import { requireUser, rateLimit } from '../auth.js';
 import { subscriptionView } from '../serialize.js';
 import { hasActiveSubscription } from '../db.js';
-import { referralStats } from '../referrals.js';
+import { referralStats, referralLinks, referralEventStats } from '../referrals.js';
 import { redeemPromoCode } from '../promoCodes.js';
 
 export function registerBillingRoutes(router) {
@@ -89,12 +89,12 @@ export function registerBillingRoutes(router) {
     });
   });
 
-  router.get('/api/referrals', async ({ res, user }) => {
+  router.get('/api/referrals', async ({ req, res, user }) => {
     const me = requireUser(user);
     sendJson(res, 200, {
       code: me.ref_code,
-      inviteUrl: '',
-      rewardDays: 7,
+      ...referralLinks(req, me.ref_code),
+      ...referralEventStats(me.id),
       ...referralStats(me.id),
     });
   });

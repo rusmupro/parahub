@@ -26,6 +26,7 @@ import { registerSafetyRoutes } from './routes/safety.js';
 import { registerRequestRoutes } from './routes/requests.js';
 import { registerScreenTestRoutes } from './routes/screenTests.js';
 import { registerMerchRoutes } from './routes/merch.js';
+import { registerReferralLinkRoutes, handleShortReferral } from './routes/referralLinks.js';
 import { PAGE_LOCALE_CODES, localizedLandingHtml, localeRedirectTarget } from './i18n.js';
 import { readAdminSession } from './adminAuth.js';
 import { verifyReviewToken } from './videoReview.js';
@@ -46,6 +47,7 @@ registerPhtRoutes(router);
   registerRequestRoutes(router);
   registerScreenTestRoutes(router);
   registerMerchRoutes(router);
+  registerReferralLinkRoutes(router);
 
 const SAFE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -186,6 +188,10 @@ async function handle(req, res) {
     res.writeHead(302, { Location: '/app#/admin' });
     res.end();
     return;
+  }
+
+  if ((req.method === 'GET' || req.method === 'HEAD') && pathname.startsWith('/r/')) {
+    if (handleShortReferral(req, res, url, pathname)) return;
   }
 
   if (pathname.startsWith('/api/')) {

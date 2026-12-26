@@ -113,6 +113,11 @@ export async function renderMe(root) {
             ${interests.map((interest) => `<span class="chip">${esc(interest)}</span>`).join('')}
           </div>
         </div>
+        <a class="merch-entry" href="#/merch">
+          <span class="merch-entry__icon">${icon('sparkles')}</span>
+          <span class="merch-entry__copy"><b>Мерч PARAHUB</b><small>10 вещей с логотипом · скоро</small></span>
+          <span class="merch-entry__arrow">→</span>
+        </a>
         ${me.moderationStatus === 'pending'
           ? `<div class="profile-moderation profile-moderation--pending"><b>Анкета на проверке.</b> Она появится в ленте после одобрения владельцем.</div>`
           : ''}

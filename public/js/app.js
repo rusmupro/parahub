@@ -8,6 +8,7 @@ import { renderMe, renderUser } from './views/profile.js';
 import { renderLikes } from './views/likes.js';
 import { renderRequests } from './views/requests.js';
 import { renderScreenTests } from './views/screenTests.js';
+import { renderMerch } from './views/merch.js';
 import { renderAdmin } from './views/admin.js';
 import { renderPulse } from './views/pulse.js';
 import { renderMatch } from './views/match.js';
@@ -88,6 +89,7 @@ const ROUTES = [
   { pattern: /^\/likes\/?$/, tab: 'likes', title: 'Симпатии', render: (root) => renderLikes(root) },
   { pattern: /^\/requests\/?$/, tab: 'requests', title: 'Запросы', render: (root) => renderRequests(root) },
   { pattern: /^\/screen-tests\/?$/, tab: 'requests', title: 'Кинопробы недели', render: (root) => renderScreenTests(root) },
+  { pattern: /^\/merch\/?$/, tab: 'me', title: 'Мерч PARAHUB', render: (root) => renderMerch(root) },
   { pattern: /^\/pulse\/?$/, tab: 'pulse', title: 'Пульс', render: (root) => renderPulse(root) },
   { pattern: /^\/match\/([A-Za-z0-9]+)\/?$/, tab: 'pulse', title: 'Совпадём?', render: (root, code) => renderMatch(root, code) },
   { pattern: /^\/chats\/?$/, tab: 'chats', title: 'Сообщения', render: (root) => renderChats(root) },

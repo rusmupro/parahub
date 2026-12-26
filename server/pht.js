@@ -306,7 +306,7 @@ export function awardPht(userId, amount, reason, refKey, note = '', at = now()) 
   });
 }
 
-function spendPht(userId, amount, reason, refKey, note, effect, at = now()) {
+export function spendPht(userId, amount, reason, refKey, note, effect, at = now()) {
   if (!userId || !Number.isInteger(amount) || amount <= 0 || !refKey) throw badRequest('Некорректное списание PHT');
   return withPhtTx(() => {
     const account = ensureAccount(userId, at);

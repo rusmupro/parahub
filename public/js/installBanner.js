@@ -1,7 +1,27 @@
-import { canPrompt, installHint, isStandalone, promptInstall } from './pwa.js';
-import { el } from './ui.js';
+import { canPrompt, installHint, isIOS, isStandalone, promptInstall, waitForInstallPrompt } from './pwa.js';
+import { closeSheet, el, esc, openSheet } from './ui.js';
 
 let started = false;
+
+/** Compact manual route only after the browser confirms no native prompt is available. */
+export function openInstallGuide() {
+  const sheet = el(`
+    <section class="sheet install-guide">
+      <div class="sheet__handle"></div>
+      <header class="sheet__head">
+        <h2 class="sheet__title">PARAHUB на телефоне</h2>
+        <p class="sheet__sub">Быстрый запуск с экрана «Домой»</p>
+      </header>
+      <div class="sheet__body install-guide__body">
+        <img class="install-guide__logo" src="/img/logo-mark.svg" alt="" width="78" height="78" />
+        <p class="install-guide__hint">${esc(installHint())}</p>
+        <button class="btn btn--wide install-guide__ok" type="button">Закрыть</button>
+      </div>
+    </section>`);
+  openSheet(sheet);
+  sheet.querySelector('.install-guide__ok').addEventListener('click', closeSheet);
+  return sheet;
+}
 
 /**
  * A small, dismissible install-as-app banner for browser visits. Native
@@ -44,23 +64,28 @@ export function initInstallBanner() {
         <button class="btn install-banner__action" type="button" data-action="install-app">Установить</button>
         <button class="install-banner__close" type="button" data-action="install-close" aria-label="Закрыть предложение установки">×</button>
       </aside>`);
-    const hint = banner.querySelector('[data-role="install-hint"]');
     banner.querySelector('[data-action="install-close"]').addEventListener('click', dismiss);
     banner.querySelector('[data-action="install-app"]').addEventListener('click', async (event) => {
       const button = event.currentTarget;
+      if (button.dataset.busy === '1') return;
+      button.dataset.busy = '1';
+      button.disabled = true;
+      // Keep the plate actionable: never replace its label with instructions.
+      if (!canPrompt() && !isIOS()) await waitForInstallPrompt(1200);
       if (!canPrompt()) {
-        hint.textContent = installHint();
-        button.textContent = 'Как установить';
+        button.dataset.busy = '0';
+        button.disabled = false;
+        openInstallGuide();
         return;
       }
-      button.disabled = true;
       const choice = await promptInstall();
       if (choice?.outcome === 'accepted') {
         dismiss();
         return;
       }
+      button.dataset.busy = '0';
       button.disabled = false;
-      if (choice?.outcome === 'unavailable') hint.textContent = installHint();
+      if (choice?.outcome === 'unavailable') openInstallGuide();
     });
     document.body.appendChild(banner);
     window.addEventListener('ph-pwa-installed', dismiss, { once: true });

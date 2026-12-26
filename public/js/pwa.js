@@ -39,6 +39,24 @@ export function canPrompt() {
   return Boolean(deferredPrompt || window.__phInstallPrompt);
 }
 
+/** Wait briefly for beforeinstallprompt before offering the manual browser route. */
+export function waitForInstallPrompt(timeout = 1200) {
+  if (canPrompt()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ready) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      window.removeEventListener('ph-pwa-ready', onReady);
+      resolve(ready);
+    };
+    const onReady = () => finish(true);
+    const timer = window.setTimeout(() => finish(canPrompt()), timeout);
+    window.addEventListener('ph-pwa-ready', onReady);
+  });
+}
+
 /** Shows the native install prompt (if the browser allows it). */
 export async function promptInstall() {
   const prompt = deferredPrompt || window.__phInstallPrompt;

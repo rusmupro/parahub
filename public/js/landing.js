@@ -1,12 +1,13 @@
 import { icon } from './icons.js';
 import {
   canPrompt,
-  installHint,
+  isIOS,
   isStandalone,
   promptInstall,
   registerServiceWorker,
+  waitForInstallPrompt,
 } from './pwa.js';
-import { initInstallBanner } from './installBanner.js';
+import { initInstallBanner, openInstallGuide } from './installBanner.js';
 import { captureSignupSource, trackVisit } from './signupSource.js';
 import { getLocale, initI18n } from './i18n.js';
 import { metrikaGoal } from './metrika.js';
@@ -341,16 +342,17 @@ window.addEventListener('ph-pwa-installed', () => {
 for (const button of installButtons) {
   button.addEventListener('click', async () => {
     if (isStandalone()) return;
+    if (!canPrompt() && !isIOS()) await waitForInstallPrompt(1200);
     if (canPrompt()) {
       const choice = await promptInstall();
       if (choice.outcome === 'accepted') {
         showHint('Устанавливаем PARAHUB…', 5000);
       } else if (choice.outcome === 'unavailable') {
-        showHint(installHint());
+        openInstallGuide();
       }
       return;
     }
-    showHint(installHint());
+    openInstallGuide();
   });
 }
 
